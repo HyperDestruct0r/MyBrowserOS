@@ -1,0 +1,3205 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg: #f5f7fb;
+  --surface: rgba(0,0,0,0.04);
+  --surface2: rgba(0,0,0,0.07);
+  --surface3: rgba(0,0,0,0.10);
+  --border: rgba(0,0,0,0.10);
+  --border2: rgba(0,0,0,0.16);
+  --text: #111827;
+  --text-muted: #6b7280;
+  --accent: #059669;
+  --accent2: #6366f1;
+  --danger: #dc2626;
+  --tab-h: 34px;
+  --toolbar-h: 48px;
+  --radius: 10px;
+  --chrome-bg: rgba(250,250,252,0.90);
+  --iframe-bg: #ffffff;
+  --terminal-bg: #ffffff;
+  --terminal-fg: #14532d;
+  --terminal-input-bg: #f3f4f6;
+  --terminal-input-border: #d1d5db;
+}
+
+[data-theme="dark"] {
+  --bg: #080c12;
+  --chrome-bg: rgba(10,14,22,0.92);
+
+  --surface: rgba(255,255,255,0.04);
+  --surface2: rgba(255,255,255,0.07);
+  --surface3: rgba(255,255,255,0.10);
+
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.14);
+
+  --text: #e8eaf0;
+  --text-muted: #6b7280;
+
+  --accent: #6ee7b7;
+  --accent2: #818cf8;
+  --danger: #f87171;
+
+  /* ── TERMINAL DARK MODE ── */
+  --terminal-bg: #050816;
+  --terminal-fg: #6ee7b7;
+
+  --terminal-input-bg: rgba(255,255,255,0.05);
+  --terminal-input-border: rgba(255,255,255,0.10);
+}
+    
+html,body{height:100%;overflow:hidden}
+
+body{
+  font-family:'Syne',sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ── NOISE OVERLAY ── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events:none;
+  z-index:9999;
+  opacity:.4;
+}
+
+.discord-popup{
+  position:absolute;
+  right:4px;
+  top:100%;
+  margin-top:6px;
+
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:10px 12px;
+
+  font-size:11px;
+  font-weight:600;
+  color:var(--text);
+
+  backdrop-filter: blur(10px);
+  z-index:9999;
+
+  display:flex;
+  align-items:center;
+  gap:6px;
+
+  white-space:nowrap;
+}
+
+.discord-popup a{
+  color:var(--accent2);
+  text-decoration:none;
+}
+
+.discord-popup a:hover{
+  text-decoration:underline;
+}
+    
+/* ── SHELL ── */
+.shell{
+  display:flex;
+  flex-direction:column;
+  height:100vh;
+  position:relative;
+}
+
+/* ── CHROME BAR ── */
+.chrome{
+  flex-shrink:0;
+  background: var(--chrome-bg);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 8px;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  position:relative;
+  z-index:100;
+}
+
+/* ── THEME TOGGLE ── */
+.theme-toggle{
+  border:none;
+  background:transparent;
+  cursor:pointer;
+  padding:0;
+  display:flex;
+  align-items:center;
+}
+
+.theme-toggle-track{
+  width:54px;
+  height:28px;
+  border-radius:999px;
+
+  background:var(--surface2);
+  border:1px solid var(--border);
+
+  position:relative;
+  transition:
+    background .25s,
+    border-color .25s;
+}
+
+.theme-toggle-thumb{
+  position:absolute;
+  top:2px;
+  left:2px;
+
+  width:22px;
+  height:22px;
+
+  border-radius:50%;
+
+  display:flex;
+  align-items:center;
+  justify-content:center;
+
+  background:var(--chrome-bg);
+
+  font-size:12px;
+
+  transition:
+    transform .25s cubic-bezier(.4,0,.2,1),
+    background .25s;
+
+  box-shadow:
+    0 2px 8px rgba(0,0,0,.25);
+}
+
+/* Dark mode position */
+.theme-toggle.dark .theme-toggle-thumb{
+  transform:translateX(26px);
+}
+
+.bookmarks-bar{
+  display:flex;
+  gap:6px;
+  padding:6px 8px 10px;
+  overflow-x:auto;
+  border-top:1px solid var(--border);
+  background:var(--chrome-bg);
+}
+
+.bookmark-item{
+  font-size:11px;
+  padding:4px 8px;
+  border-radius:8px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  cursor:pointer;
+  white-space:nowrap;
+  transition:all .15s;
+}
+
+.bookmark-item:hover{
+  background:var(--surface2);
+  border-color:var(--border2);
+}
+
+/* ── TAB ROW ── */
+.tabrow{
+  display:flex;
+  align-items:flex-end;
+  gap:2px;
+  padding:8px 0 0;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.tabrow::-webkit-scrollbar{display:none}
+
+.tab{
+  height:var(--tab-h);
+  padding:0 10px 0 12px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  border-radius:8px 8px 0 0;
+  background:transparent;
+  color:var(--text-muted);
+  font-size:12px;
+  font-weight:600;
+  font-family:'Syne',sans-serif;
+  letter-spacing:.03em;
+  cursor:pointer;
+  white-space:nowrap;
+  max-width:160px;
+  transition: background .15s, color .15s;
+  border: 1px solid transparent;
+  border-bottom: none;
+  position:relative;
+  flex-shrink:0;
+}
+.tab:hover{
+  background: var(--surface2);
+  color: var(--text);
+}
+.tab.active{
+  background:var(--surface2);
+  color:var(--text);
+  border-color:var(--border);
+}
+.tab .tab-title{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  flex:1;
+}
+.tab .close-btn{
+  width:16px;height:16px;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:9px;
+  opacity:0;
+  transition:opacity .15s, background .15s;
+  flex-shrink:0;
+}
+.tab:hover .close-btn{opacity:1}
+.tab .close-btn:hover{
+  background:rgba(248,113,113,0.25);
+  color: var(--danger);
+}
+.tab.active .close-btn{opacity:.6}
+
+.new-tab-btn{
+  height:var(--tab-h);
+  width:32px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:8px 8px 0 0;
+  background:transparent;
+  color:var(--text-muted);
+  cursor:pointer;
+  font-size:16px;
+  transition: color .15s, background .15s;
+  flex-shrink:0;
+  border:none;
+}
+.new-tab-btn:hover{color:var(--accent);background:var(--surface)}
+
+/* ── TOOLBAR ── */
+.toolbar{
+  height:var(--toolbar-h);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:0 4px 6px;
+}
+
+.nav-btn{
+  width:28px;height:28px;
+  border-radius:7px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text-muted);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+  font-size:13px;
+  transition:all .15s;
+  flex-shrink:0;
+}
+.nav-btn:hover{background:var(--surface2);color:var(--text);border-color:var(--border2)}
+
+.url-bar{
+  flex:1;
+  height:30px;
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:0 12px;
+  color:var(--text);
+  font-family:'DM Mono',monospace;
+  font-size:12px;
+  outline:none;
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.url-bar:focus{
+  border-color:var(--accent2);
+  background:var(--surface3);
+  box-shadow: 0 0 0 2px rgba(129,140,248,0.15);
+}
+.url-bar::placeholder{color:var(--text-muted)}
+
+.go-btn{
+  height:30px;padding:0 14px;
+  border-radius:8px;
+  border:1px solid rgba(110,231,183,0.3);
+  background:rgba(110,231,183,0.08);
+  color:var(--accent);
+  font-family:'Syne',sans-serif;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  transition:all .15s;
+  letter-spacing:.05em;
+  flex-shrink:0;
+}
+.go-btn:hover{background:rgba(110,231,183,0.15);border-color:rgba(110,231,183,0.5)}
+
+/* ── CONTENT ── */
+.content{flex:1;position:relative;overflow:hidden}
+.page{
+  position:absolute;inset:0;
+  display:none;
+  overflow:hidden;
+}
+.page.active{display:flex;flex-direction:column}
+
+iframe{
+  width:100%;
+  height:100%;
+  border:none;
+  background:var(--iframe-bg);
+}
+
+.page{
+  animation:fade .15s ease;
+}
+
+@keyframes fade{
+  from{
+    opacity:0;
+    transform:translateY(4px);
+  }
+  to{
+    opacity:1;
+    transform:translateY(0);
+  }
+}
+
+/* ── INTERNAL PAGES ── */
+.internal{
+  flex:1;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color: var(--surface3) transparent;
+}
+
+/* ── HOME PAGE ── */
+.home{
+  padding:60px 40px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-height:100%;
+  gap:40px;
+  text-align:center;
+}
+.home-logo{
+  font-size:56px;font-weight:800;
+  background: linear-gradient(135deg,#6ee7b7,#818cf8);
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  line-height:1;
+  letter-spacing:-.02em;
+}
+.home-sub{color:var(--text-muted);font-size:14px;font-weight:400;letter-spacing:.08em;text-transform:uppercase}
+.home-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+  width:100%;
+  max-width:500px;
+}
+.home-app{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:20px 12px;
+  cursor:pointer;
+  transition:all .2s;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+.home-app:hover{
+  background:var(--surface2);
+  border-color:var(--border2);
+  transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(0,0,0,0.4);
+}
+.home-app .icon{font-size:28px}
+.home-app .label{font-size:11px;font-weight:600;color:var(--text-muted);letter-spacing:.06em;text-transform:uppercase}
+
+/* ── NOTES ── */
+.notes-wrap{
+  display:flex;flex-direction:column;
+  flex:1;height:100%;
+}
+.notes-header{
+  padding:16px 20px 12px;
+  border-bottom:1px solid var(--border);
+  font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--text-muted);
+  display:flex;justify-content:space-between;align-items:center;
+}
+.notes-saved{
+  font-size:10px;color:var(--accent);opacity:0;transition:opacity .3s;
+}
+.notes-saved.show{opacity:1}
+textarea.notes-ta{
+  flex:1;
+  resize:none;
+  background:transparent;
+  color:var(--text);
+  border:none;
+  padding:20px;
+  font-family:'DM Mono',monospace;
+  font-size:13px;
+  line-height:1.7;
+  outline:none;
+}
+
+/* ── STORE ── */
+.store{padding:30px}
+.store h2{font-size:24px;font-weight:800;margin-bottom:6px}
+.store-sub{color:var(--text-muted);font-size:13px;margin-bottom:28px}
+.store-list{display:flex;flex-direction:column;gap:8px}
+.store-item{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:14px 18px;
+  display:flex;align-items:center;gap:14px;
+  cursor:pointer;
+  transition:all .15s;
+}
+.store-item:hover{background:var(--surface2);border-color:var(--border2)}
+.store-item .s-icon{font-size:22px;width:36px;text-align:center}
+.store-item .s-info{flex:1}
+.store-item .s-name{font-size:13px;font-weight:700;margin-bottom:2px}
+.store-item .s-desc{font-size:11px;color:var(--text-muted)}
+.store-item .s-badge{
+  font-size:10px;font-weight:700;letter-spacing:.06em;
+  background:rgba(110,231,183,0.12);
+  color:var(--accent);
+  border:1px solid rgba(110,231,183,0.25);
+  padding:3px 8px;border-radius:20px;
+}
+
+/* ── PROFILE ── */
+.profile{padding:30px}
+.profile h2{font-size:24px;font-weight:800;margin-bottom:20px}
+.profile-card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:24px;
+  max-width:400px;
+}
+.field-label{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px}
+.field-input{
+  width:100%;height:36px;
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:0 12px;
+  color:var(--text);
+  font-family:'Syne',sans-serif;
+  font-size:13px;
+  outline:none;
+  transition:border-color .15s;
+}
+.field-input:focus{border-color:var(--accent2)}
+.save-btn{
+  margin-top:16px;
+  height:34px;padding:0 20px;
+  border-radius:8px;
+  border:1px solid rgba(110,231,183,0.3);
+  background:rgba(110,231,183,0.08);
+  color:var(--accent);
+  font-family:'Syne',sans-serif;
+  font-size:12px;font-weight:700;
+  cursor:pointer;transition:all .15s;
+}
+.save-btn:hover{background:rgba(110,231,183,0.18)}
+
+.os-btn {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(10px);
+}
+
+.os-btn:hover {
+  transform: translateY(-2px);
+  background: var(--surface2);
+}
+
+.os-btn.primary {
+  background: rgba(110,231,183,0.12);
+  border: 1px solid rgba(110,231,183,0.3);
+  color: var(--accent);
+}
+    
+/* ── REACTION TIME ── */
+.reaction-wrap{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:20px;font-family:'Syne',sans-serif;user-select:none;
+  transition:background .3s;
+  position:relative;
+}
+.reaction-msg{font-size:22px;font-weight:700;letter-spacing:.02em}
+.reaction-result{
+  text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+.reaction-ms{font-size:64px;font-weight:800;background:linear-gradient(135deg,#6ee7b7,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.reaction-label{font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted)}
+.reaction-name-row{display:flex;gap:8px;align-items:center}
+.reaction-input{
+  height:34px;padding:0 12px;
+  background:rgba(255,255,255,0.07);
+  border:1px solid var(--border2);
+  border-radius:8px;
+  color:var(--text);
+  font-family:'Syne',sans-serif;
+  font-size:12px;outline:none;
+  width:160px;
+}
+.reaction-btn{
+  height:34px;padding:0 14px;
+  border-radius:8px;border:1px solid var(--border2);
+  background:var(--surface2);
+  color:var(--text);
+  font-family:'Syne',sans-serif;font-size:12px;font-weight:700;
+  cursor:pointer;transition:all .15s;
+}
+.reaction-btn:hover{background:var(--surface3)}
+.lb{
+  position:absolute;bottom:20px;right:20px;
+  background:rgba(0,0,0,0.5);border:1px solid var(--border);
+  border-radius:10px;padding:14px 18px;min-width:180px;
+  backdrop-filter:blur(8px);
+}
+.lb h4{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
+.lb-row{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)}
+.lb-row:last-child{border:none}
+.lb-rank{color:var(--text-muted);font-family:'DM Mono',monospace}
+.lb-time{color:var(--accent);font-family:'DM Mono',monospace}
+
+/* ── AIM TRAINER ── */
+.aim-wrap{flex:1;position:relative;overflow:hidden;cursor:crosshair}
+.aim-hud{position:absolute;top:14px;left:16px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);z-index:10}
+.aim-score{color:var(--text);font-size:22px;font-weight:800}
+.aim-target{
+  position:absolute;
+  width:44px;height:44px;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#f87171,#dc2626);
+  box-shadow:0 0 20px rgba(220,38,38,0.5), 0 0 0 3px rgba(248,113,113,0.2);
+  cursor:pointer;
+  animation:pop .15s ease-out;
+}
+@keyframes pop{from{transform:scale(0.3);opacity:0}to{transform:scale(1);opacity:1}}
+
+/* ── BOUNCY BALL ── */
+.bouncy-wrap{flex:1;position:relative;overflow:hidden}
+.ball{
+  position:absolute;
+  width:46px;height:46px;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#a78bfa,#7c3aed);
+  box-shadow:0 0 24px rgba(124,58,237,0.5);
+}
+
+/* ── TERMINAL ── */
+.terminal-wrap{
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  padding:20px;
+  background:var(--terminal-bg);
+  color:var(--terminal-fg);
+  font-family:'DM Mono',monospace;
+}
+
+.terminal-log{
+  flex:1;
+  overflow:auto;
+  margin-bottom:12px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+
+.terminal-line{
+  white-space:pre-wrap;
+  word-break:break-word;
+  font-size:13px;
+  line-height:1.5;
+}
+
+.terminal-input{
+  height:38px;
+  background:var(--terminal-input-bg);
+  color:var(--terminal-fg);
+  border:1px solid var(--terminal-input-border);
+  border-radius:8px;
+  padding:0 12px;
+  font-family:'DM Mono',monospace;
+  font-size:13px;
+  outline:none;
+  transition:border-color .15s, box-shadow .15s;
+}
+
+.terminal-input:focus{
+  border-color:var(--accent2);
+  box-shadow:0 0 0 2px rgba(129,140,248,0.15);
+}
+
+.feedback-chip-wrap{
+  position:fixed;
+  bottom:18px;
+  right:18px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  z-index:99999;
+}
+
+.feedback-close{
+  width:26px;
+  height:26px;
+  border:none;
+  border-radius:999px;
+  cursor:pointer;
+  background:var(--surface2);
+  color:var(--text);
+  font-size:12px;
+  font-weight:700;
+  transition:0.15s;
+}
+
+.feedback-close:hover{
+  transform:scale(1.08);
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:4px}
+
+/* ── FEEDBACK CHIP ── */
+.feedback-chip{
+  position:fixed;bottom:14px;right:14px;
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:6px 14px;
+  font-size:11px;font-weight:600;letter-spacing:.05em;
+  color:var(--text-muted);
+  z-index:9998;
+  backdrop-filter:blur(8px);
+  cursor:pointer;
+  transition:all .15s;
+  text-decoration:none;display:flex;align-items:center;gap:6px;
+}
+.feedback-chip:hover{border-color:var(--border2);color:var(--text)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* ─── BOUNCY BALL ─── */
+function BouncyBall(){
+  const wrapRef = useRef(null);
+  const [pos,setPos] = useState({x:100,y:100});
+  const velRef = useRef({x:4,y:3});
+
+  useEffect(()=>{
+    const id = setInterval(()=>{
+      const bounds = wrapRef.current?.getBoundingClientRect() || {width:800,height:500};
+      const W = bounds.width - 46;
+      const H = bounds.height - 46;
+      setPos(p=>{
+        let nx = p.x + velRef.current.x;
+        let ny = p.y + velRef.current.y;
+        if(nx<=0||nx>=W){ velRef.current.x=-velRef.current.x; nx=Math.max(0,Math.min(nx,W)); }
+        if(ny<=0||ny>=H){ velRef.current.y=-velRef.current.y; ny=Math.max(0,Math.min(ny,H)); }
+        return {x:nx,y:ny};
+      });
+    },14);
+    return ()=>clearInterval(id);
+  },[]);
+
+  return (
+    <div ref={wrapRef} className="bouncy-wrap">
+      <div className="ball" style={{left:pos.x,top:pos.y}}/>
+    </div>
+  );
+}
+
+/* ─── REACTION TIME ─── */
+function ReactionTime({ openApp }) {
+    const [sessionState, setSessionState] = useState("select"); 
+    // "select" | "playing" | "finished"
+    
+    const [totalRounds, setTotalRounds] = useState(5);
+    const [round, setRound] = useState(0);
+    
+    const [sessionResults, setSessionResults] = useState([]);
+  const [state, setState] = useState("idle");
+  const [message, setMessage] = useState("Hold anywhere to start");
+  const [startTime, setStartTime] = useState(null);
+  const [result, setResult] = useState(null);
+
+  const [name, setName] = useState(
+    localStorage.getItem("username") || ""
+  );
+
+  const [leaderboard, setLeaderboard] = useState([]);
+
+  const holdTimer = useRef(null);
+  const randomTimer = useRef(null);
+    const nextRound = (reactionTime) => {
+    
+      const newResults = [...sessionResults, reactionTime];
+      setSessionResults(newResults);
+    
+      const next = round + 1;
+    
+      if (next >= totalRounds) {
+        setSessionState("finished");
+        setState("idle");
+        setMessage("Hold anywhere to start");
+      } else {
+        setRound(next);
+        setState("idle");
+        setMessage("Hold anywhere to start");
+      }
+    
+      setResult(null);
+      setStartTime(null);
+    };
+  /* ─────────────────────────────
+     LOAD TOP 5 SCORES
+     ───────────────────────────── */
+
+    useEffect(() => {
+      setLeaderboard(
+        Leaderboards
+          .get("reaction")
+          .slice(0, 5)
+      );
+    }, []);
+
+  /* ─────────────────────────────
+     START HOLD
+     ───────────────────────────── */
+
+  const handleDown = () => {
+
+    if (state !== "idle") return;
+
+    setMessage("Keep holding…");
+
+    holdTimer.current = setTimeout(() => {
+
+      setState("waiting");
+      setMessage("Wait for it…");
+
+      const delay =
+        1500 + Math.random() * 6000;
+
+      randomTimer.current = setTimeout(() => {
+
+        setState("ready");
+        setMessage("NOW!");
+
+        setStartTime(performance.now());
+
+      }, delay);
+
+    }, 1000);
+  };
+
+  /* ─────────────────────────────
+     RELEASE
+     ───────────────────────────── */
+
+  const handleUp = () => {
+
+    // released too early
+    if (state === "idle") {
+
+      clearTimeout(holdTimer.current);
+
+      setMessage("Hold for at least 1 second");
+    }
+
+    // released before green
+    else if (state === "waiting") {
+
+      clearTimeout(randomTimer.current);
+
+      setState("idle");
+      setMessage("Too early! Try again");
+    }
+
+    // successful reaction
+    else if (state === "ready") {
+
+      const t = Math.round(
+        performance.now() - startTime
+      );
+
+      setResult(t);
+      setState("result");
+    }
+  };
+
+  /* ─────────────────────────────
+     SAVE SCORE
+     ───────────────────────────── */
+
+    const saveRound = () => {
+    
+      if (!name.trim()) return;
+    
+      const entry = {
+        name: name.trim(),
+        time: result,
+        date: Date.now()
+      };
+    
+      Leaderboards.save("reaction", entry);
+    
+      const updated = Leaderboards
+        .get("reaction")
+        .slice(0, 5);
+    
+      setLeaderboard(updated);
+    
+      nextRound(result);
+    };
+
+  /* ─────────────────────────────
+     UI HELPERS
+     ───────────────────────────── */
+
+  const bgMap = {
+    idle: "#080c12",
+    waiting: "#052e16",
+    ready: "#2e1065",
+    result: "#080c12"
+  };
+
+  const medals = [
+    "🥇",
+    "🥈",
+    "🥉",
+    "🎖",
+    "5"
+  ];
+
+  /* ─────────────────────────────
+     RENDER
+     ───────────────────────────── */
+
+  return (
+
+    <div
+      className="reaction-wrap"
+      style={{ background: bgMap[state] }}
+
+      onMouseDown={handleDown}
+      onMouseUp={handleUp}
+
+      onTouchStart={handleDown}
+      onTouchEnd={handleUp}
+    >
+
+      {/* ACTIVE GAME MESSAGE */}
+      {state !== "result" && (
+
+        <div className="reaction-msg">
+
+          {state === "ready"
+            ? (
+              <span
+                style={{
+                  color: "#c4b5fd",
+                  fontSize: "36px"
+                }}
+              >
+                ⚡ {message}
+              </span>
+            )
+            : message}
+
+        </div>
+      )}
+
+      {/* RESULT SCREEN */}
+      {state === "result" && (
+
+        <div
+          className="reaction-result"
+          onClick={e => e.stopPropagation()}
+        >
+
+          <div className="reaction-ms">
+            {result}
+
+            <span
+              style={{
+                fontSize: "24px",
+                marginLeft: "4px"
+              }}
+            >
+              ms
+            </span>
+          </div>
+
+          <div className="reaction-label">
+            Reaction Time
+          </div>
+
+          <div className="reaction-name-row">
+
+            <input
+              className="reaction-input"
+
+              placeholder="Your name"
+
+              value={name}
+
+              onChange={e =>
+                setName(e.target.value)
+              }
+
+              onKeyDown={e =>
+                e.key === "Enter" && saveScore()
+              }
+            />
+
+            <button
+              className="reaction-btn"
+              onClick={saveRound}
+            >
+              Save
+            </button>
+
+            <button
+              className="reaction-btn"
+
+              onClick={() => {
+                setState("idle");
+                setMessage("Hold anywhere to start");
+                setResult(null);
+              }}
+            >
+              Redo
+            </button>
+
+          </div>
+        </div>
+      )}
+
+      {/* LEADERBOARD */}
+      {leaderboard.length > 0 && (
+
+        <div
+          className="lb"
+          onClick={e => e.stopPropagation()}
+        >
+
+          <h4>Leaderboard</h4>
+
+          {leaderboard.map((e, i) => (
+
+            <div
+              key={i}
+              className="lb-row"
+            >
+
+              <span className="lb-rank">
+                {medals[i]} {e.name}
+              </span>
+
+              <span className="lb-time">
+                {e.time}ms
+              </span>
+
+            </div>
+          ))}
+
+          {/* VIEW FULL LEADERBOARD */}
+          <div
+
+            onClick={() =>
+              openApp("leaderboard")
+            }
+
+            style={{
+              marginTop: 12,
+              fontSize: 11,
+              color: "var(--accent)",
+              cursor: "pointer"
+            }}
+          >
+            View leaderboard.os →
+          </div>
+
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+function DevOverlay() {
+  if (!DevMode.isEnabled()) return null;
+
+  return (
+    <div style={{
+      position: "fixed",
+      bottom: 10,
+      left: 10,
+      fontSize: "11px",
+      background: "rgba(0,0,0,0.7)",
+      color: "#6ee7b7",
+      padding: "8px",
+      borderRadius: "8px",
+      zIndex: 99999
+    }}>
+      <div>DEV MODE ACTIVE</div>
+      <div>Tabs: {window.__tabs?.length || "?"}</div>
+      <div>Storage: {Object.keys(localStorage).length}</div>
+    </div>
+  );
+}
+        
+/* ─── LEADERBOARD APP ─── */
+function Leaderboard() {
+  const [tab, setTab] = useState("reaction");
+
+  const data = Leaderboards.get(tab);
+
+  return (
+    <div className="internal" style={{ padding: 24 }}>
+      <h2 style={{ marginBottom: 16 }}>Leaderboard.os</h2>
+
+      {/* tabs */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+        {["reaction", "aim"].map(t => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              padding: "6px 12px",
+              borderRadius: "8px",
+              border: "1px solid var(--border)",
+              background: tab === t ? "var(--surface2)" : "transparent",
+              color: "var(--text)",
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: "12px"
+            }}
+          >
+            {t.toUpperCase()}
+          </button>
+        ))}
+      </div>
+
+      {!data.length && <div>No scores yet.</div>}
+
+      {tab === "reaction" && data.map((s, i) => (
+        <div key={i} style={rowStyle}>
+          <span>#{i + 1} — {s.name}</span>
+          <span style={{ color: "var(--accent)" }}>{s.time}ms</span>
+        </div>
+      ))}
+
+      {tab === "aim" && data.map((s, i) => (
+        <div key={i} style={rowStyle}>
+          <span>#{i + 1} — Score {s.score}</span>
+          <span style={{ color: "var(--accent)" }}>
+            Acc {s.accuracy}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const rowStyle = {
+  display: "flex",
+  justifyContent: "space-between",
+  padding: "10px 14px",
+  marginBottom: 8,
+  background: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: "10px"
+};
+
+/* ─── NOTES ─── */
+function Notes(){
+  const [text,setText] = useState("");
+  const [saved,setSaved] = useState(false);
+  const saveTimer = useRef(null);
+
+  useEffect(()=>{ setText(localStorage.getItem("notes")||""); },[]);
+
+  const handleChange = (v)=>{
+    setText(v);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(()=>{
+      localStorage.setItem("notes",v);
+      setSaved(true);
+      setTimeout(()=>setSaved(false),1500);
+    },600);
+  };
+
+  const wc = text.trim() ? text.trim().split(/\s+/).length : 0;
+
+  return (
+    <div className="notes-wrap">
+      <div className="notes-header">
+        <span>Notes</span>
+        <span style={{display:"flex",gap:"16px",alignItems:"center"}}>
+          <span style={{color:"var(--text-muted)"}}>{wc} words</span>
+          <span className={"notes-saved"+(saved?" show":"")}>Saved ✓</span>
+        </span>
+      </div>
+      <textarea className="notes-ta" value={text} onChange={e=>handleChange(e.target.value)}
+        placeholder="Start typing…" spellCheck={false}/>
+    </div>
+  );
+}
+
+function AimTrainer() {
+  const wrapRef = useRef(null);
+
+  const [target, setTarget] = useState(null);
+  const [score, setScore] = useState(0);
+  const [missed, setMissed] = useState(0);
+
+  const [gameState, setGameState] = useState("idle"); // idle | running | done
+  const [timeLeft, setTimeLeft] = useState(10);
+  const [selectedTime, setSelectedTime] = useState(10);
+
+  const [name, setName] = useState(
+    localStorage.getItem("username") || ""
+  );
+
+  const [saved, setSaved] = useState(false);
+
+  const times = [5, 10, 15, 20, 30, 45, 60];
+
+  const spawn = () => {
+    const el = wrapRef.current;
+    if (!el) return;
+
+    const { width, height } = el.getBoundingClientRect();
+
+    setTarget({
+      x: 20 + Math.random() * (width - 84),
+      y: 20 + Math.random() * (height - 84),
+    });
+  };
+
+  const startGame = () => {
+    setScore(0);
+    setMissed(0);
+    setTimeLeft(selectedTime);
+    setGameState("running");
+    setSaved(false);
+    spawn();
+  };
+
+  const hit = (e) => {
+    if (gameState !== "running") return;
+    e.stopPropagation();
+    setScore((s) => s + 1);
+    spawn();
+  };
+
+  const miss = () => {
+    if (gameState !== "running") return;
+    setMissed((m) => m + 1);
+  };
+
+  /* ─── TIMER ─── */
+  useEffect(() => {
+    if (gameState !== "running") return;
+
+    const interval = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= 1) {
+          clearInterval(interval);
+          setGameState("done");
+          setTarget(null);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [gameState]);
+
+  const finalScore = Math.max(
+    Math.floor((score - missed) / Math.log(10)),
+    0
+  );
+
+  /* ─── SAVE SCORE (like ReactionTime) ─── */
+  const saveScore = () => {
+    if (!name.trim()) return;
+
+    const entry = {
+      name: name.trim(),
+      score,
+      missed,
+      accuracy: score + missed > 0
+        ? Math.round((score / (score + missed)) * 100)
+        : 0,
+      finalScore,
+      time: selectedTime,
+      date: Date.now()
+    };
+
+    Leaderboards.save("aim", entry);
+
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      className="aim-wrap"
+      onClick={miss}
+    >
+
+      {/* ─── HUD ─── */}
+      {gameState !== "idle" && (
+        <div className="aim-hud">
+          <div style={{ display: "flex", gap: "20px" }}>
+            <span>
+              Score <span className="aim-score">{score}</span>
+            </span>
+
+            <span>
+              Missed{" "}
+              <span style={{
+                color: "var(--danger)",
+                fontSize: "22px",
+                fontWeight: "800"
+              }}>
+                {missed}
+              </span>
+            </span>
+
+            <span>
+              Time <span className="aim-score">{timeLeft}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* ─── START SCREEN ─── */}
+      {gameState === "idle" && (
+        <div style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "18px"
+        }}>
+
+          <div style={{ fontSize: "18px", opacity: 0.8 }}>
+            Select Time
+          </div>
+
+          <div style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "10px",
+            justifyContent: "center",
+            maxWidth: "320px"
+          }}>
+            {times.map((t) => (
+              <button
+                key={t}
+                onClick={() => setSelectedTime(t)}
+                style={{
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--border)",
+                  background: selectedTime === t
+                    ? "var(--surface2)"
+                    : "transparent",
+                  color: "var(--text)",
+                  cursor: "pointer"
+                }}
+              >
+                {t}s
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={startGame}
+            style={{
+              padding: "12px 26px",
+              fontSize: "16px",
+              fontWeight: 700,
+              borderRadius: "14px",
+              border: "1px solid var(--border)",
+              background: "var(--surface2)",
+              color: "var(--text)",
+              cursor: "pointer"
+            }}
+          >
+            Start
+          </button>
+        </div>
+      )}
+
+      {/* ─── END SCREEN ─── */}
+        {gameState === "done" && (
+          <div style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexDirection: "column",
+            gap: "12px"
+          }}>
+        
+            <div style={{ fontSize: "22px" }}>
+              Final Score: <b>{finalScore}</b>
+            </div>
+        
+            <div style={{
+              display: "flex",
+              gap: "10px",
+              alignItems: "center",
+              marginTop: "10px"
+            }}>
+        
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  fontFamily: "'DM Mono', monospace",
+                  outline: "none",
+                  width: "140px"
+                }}
+              />
+        
+              {/* SAVE BUTTON */}
+              <button
+                onClick={saveRound}
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid rgba(110,231,183,0.3)",
+                  background: "rgba(110,231,183,0.10)",
+                  color: "var(--accent)",
+                  fontWeight: 700,
+                  fontSize: "12px",
+                  letterSpacing: "0.06em",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease",
+                  backdropFilter: "blur(10px)"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translateY(-2px)";
+                  e.currentTarget.style.background = "rgba(110,231,183,0.18)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translateY(0px)";
+                  e.currentTarget.style.background = "rgba(110,231,183,0.10)";
+                }}
+              >
+                Save
+              </button>
+        
+              {/* REDO BUTTON */}
+              <button
+                onClick={() => setGameState("idle")}
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  fontWeight: 600,
+                  fontSize: "12px",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease",
+                  backdropFilter: "blur(10px)"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translateY(-2px)";
+                  e.currentTarget.style.background = "var(--surface2)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translateY(0px)";
+                  e.currentTarget.style.background = "var(--surface)";
+                }}
+              >
+                Redo
+              </button>
+        
+            </div>
+        
+            {saved && (
+              <div style={{
+                color: "var(--accent)",
+                fontSize: "12px"
+              }}>
+                Saved ✓
+              </div>
+            )}
+        
+          </div>
+        )}
+
+      {/* ─── TARGET ─── */}
+      {gameState === "running" && target && (
+        <div
+          className="aim-target"
+          style={{ left: target.x, top: target.y }}
+          onClick={hit}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─── PROFILE ─── */
+function Profile(){
+  const [name,setName] = useState("");
+  const [saved,setSaved] = useState(false);
+
+  useEffect(()=>{ setName(localStorage.getItem("username")||""); },[]);
+
+  const save = ()=>{
+    localStorage.setItem("username",name);
+    setSaved(true);
+    setTimeout(()=>setSaved(false),2000);
+  };
+
+  return (
+    <div className="profile internal">
+      <h2>Profile</h2>
+      <div className="profile-card">
+        <div className="field-label">Username</div>
+        <input className="field-input" value={name} onChange={e=>setName(e.target.value)}
+          placeholder="Enter your name" onKeyDown={e=>e.key==="Enter"&&save()}/>
+        <button className="save-btn" onClick={save}>
+          {saved?"Saved ✓":"Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ─── STORE ─── */
+const storeApps = [
+  {key:"homepage",icon:"🌐",name:"Home",desc:"Browser start page"},
+  {key:"notes",icon:"📝",name:"Notes",desc:"Persistent text editor with word count"},
+  {key:"bouncyball",icon:"🟣",name:"Bouncy Ball",desc:"Satisfying ball physics demo"},
+  {key:"reactiontime",icon:"⚡",name:"Reaction Time",desc:"Test your reflexes & compete on leaderboard"},
+  {key:"aimtrainer",icon:"🎯",name:"Aim Trainer",desc:"Click-accuracy target practice"},
+  {key:"profile",icon:"👤",name:"Profile",desc:"Manage your username"},
+  {key:"search",icon:"🔎",name:"Search",desc:"DuckDuckGo JSON search"},
+  {key:"terminal",icon:"⌨️",name:"Terminal",desc:"MyBrowserOS terminal"},
+    {
+      key:"leaderboard",
+      icon:"🏆",
+      name:"Leaderboard",
+      desc:"Global reaction rankings"
+    },
+];
+
+function Store({openApp}){
+  return (
+    <div className="store internal">
+      <h2>App Store</h2>
+      <div className="store-sub">All available apps — type <code style={{fontFamily:"'DM Mono',monospace",background:"var(--surface2)",padding:"1px 5px",borderRadius:"4px"}}>appname.os</code> in the address bar</div>
+      <div className="store-list">
+        {storeApps.map(a=>(
+          <div key={a.key} className="store-item" onClick={()=>openApp&&openApp(a.key)}>
+            <div className="s-icon">{a.icon}</div>
+            <div className="s-info">
+              <div className="s-name">{a.name}</div>
+              <div className="s-desc">{a.desc}</div>
+            </div>
+            <div className="s-badge">{a.key}.os</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DevTools({ visible, onClose }) {
+  const [tab, setTab] = useState("processes");
+
+  if (!visible) return null;
+
+  return (
+    <div className="devtools">
+      <div className="devtools-header">
+        <span>BrowserOS DevTools</span>
+        <button onClick={onClose}>X</button>
+      </div>
+
+      <div className="devtools-tabs">
+        <button onClick={() => setTab("processes")}>Processes</button>
+        <button onClick={() => setTab("storage")}>Storage</button>
+        <button onClick={() => setTab("terminal")}>Terminal</button>
+        <button onClick={() => setTab("logs")}>Logs</button>
+      </div>
+
+      <div className="devtools-body">
+        {tab === "processes" && <ProcessView />}
+        {tab === "storage" && <StorageView />}
+        {tab === "terminal" && <TerminalView />}
+        {tab === "logs" && <LogView />}
+      </div>
+    </div>
+  );
+}
+    
+/* ─── HOME ─── */
+const quickApps = [
+  {key:"notes",icon:"📝",label:"Notes"},
+  {key:"reactiontime",icon:"⚡",label:"Reaction"},
+  {key:"aimtrainer",icon:"🎯",label:"Aim"},
+  {key:"bouncyball",icon:"🟣",label:"Ball"},
+  {key:"profile",icon:"👤",label:"Profile"},
+  {key:"store",icon:"🛍️",label:"Store"},
+  {key:"search",icon:"🔎",label:"Search"},
+  {key:"terminal",icon:"⌨️",label:"Terminal"},
+    { key: "settings", icon: "⚙️", label: "Settings" }
+];
+
+function HomePage({openApp}){
+  return (
+    <div className="home internal">
+      <div>
+        <div className="home-logo">BrowserOS</div>
+        <div className="home-sub" style={{marginTop:8}}>Your personal mini-OS</div>
+      </div>
+      <div className="home-grid">
+        {quickApps.map(a=>(
+          <div key={a.key} className="home-app" onClick={()=>openApp&&openApp(a.key)}>
+            <div className="icon">{a.icon}</div>
+            <div className="label">{a.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ─── TERMINAL APP ─── */
+function Terminal({ openSite }) {
+  const [input, setInput] = useState("");
+  const [log, setLog] = useState([]);
+
+  const engine = useRef(null);
+
+  useEffect(() => {
+    engine.current = createTerminalRuntime({
+      openSite,
+      setOutput: setLog
+    });
+  }, []);
+
+    const run = () => {
+    
+      if (!engine.current || !input.trim()) {
+        return;
+      }
+    
+      /* ── CLEAR TERMINAL ── */
+      if (input.trim() === "clear") {
+        setLog([]);
+        setInput("");
+        return;
+      }
+    
+        Promise.resolve(
+          engine.current.parse(input)
+        ).then(result => {
+        
+          if (result !== undefined) {
+            setLog(l => [
+              ...l,
+              "> " + input,
+              String(result)
+            ]);
+          }
+        
+        });
+        
+        setInput("");
+    };
+
+  return (
+    <div className="terminal-wrap">
+
+      <div className="terminal-log">
+        {log.map((line, i) => (
+          <div key={i} className="terminal-line">
+            {line}
+          </div>
+        ))}
+      </div>
+
+      <input
+        className="terminal-input"
+        value={input}
+        onChange={e => setInput(e.target.value)}
+        onKeyDown={e => e.key === "Enter" && run()}
+        placeholder="ostools --help"
+      />
+
+    </div>
+  );
+}
+
+function requireDevMode() {
+  if (!DevMode.isEnabled()) {
+    return false;
+  }
+  return true;
+}
+    
+/* ─── DUCKDUCKGO SEARCH ─── */
+function DdgSearch(){
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [raw, setRaw] = useState(null);
+  const [error, setError] = useState("");
+
+  const search = async () => {
+    const q = query.trim();
+    if (!q) return;
+
+    setLoading(true);
+    setError("");
+    setRaw(null);
+
+    try {
+      const url =
+        "https://api.duckduckgo.com/?" +
+        new URLSearchParams({
+          q,
+          format: "json",
+          pretty: "1",
+          no_html: "1",
+          skip_disambig: "1"
+        }).toString();
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+
+      const data = await res.json();
+      setRaw(data);
+    } catch (e) {
+      setError(e.message || "Search failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const topics = (() => {
+    if (!raw?.RelatedTopics) return [];
+    return raw.RelatedTopics.flatMap(t => t.Text ? [t] : (t.Topics || []))
+      .filter(Boolean)
+      .slice(0, 5);
+  })();
+
+  return (
+    <div style={{padding:20, height:"100%", overflow:"auto"}}>
+      <h2 style={{marginBottom:12}}>DuckDuckGo Search</h2>
+
+      <div style={{display:"flex", gap:8, marginBottom:12}}>
+        <input
+          value={query}
+          onChange={e=>setQuery(e.target.value)}
+          onKeyDown={e=>e.key==="Enter" && search()}
+          placeholder="Search DuckDuckGo..."
+            style={{
+              flex:1,
+              padding:"10px 12px",
+              background:"var(--surface2)",
+              color:"var(--text)",
+              border:"1px solid var(--border)",
+              borderRadius:"8px",
+              outline:"none",
+              fontFamily:"'DM Mono', monospace"
+            }}
+        />
+        <button onClick={search} style={{padding:"10px 14px"}}>Search</button>
+      </div>
+
+      {loading && <div>Searching...</div>}
+      {error && <div style={{color:"var(--danger)"}}>{error}</div>}
+
+      {raw && (
+        <>
+          <div style={{marginBottom:16}}>
+            <div><strong>Heading:</strong> {raw.Heading || "(none)"}</div>
+            <div>
+              <strong>Abstract URL:</strong>{" "}
+              {raw.AbstractURL ? <a href={raw.AbstractURL} target="_blank" rel="noreferrer">{raw.AbstractURL}</a> : "(none)"}
+            </div>
+          </div>
+
+          <div style={{marginBottom:16}}>
+            <h3 style={{marginBottom:8}}>Top related links</h3>
+            {topics.length ? topics.map((t, i) => (
+              <div key={i} style={{marginBottom:8}}>
+                <div>Result {i + 1}: {t.Text}</div>
+                <div style={{fontSize:12, color:"#aaa"}}>
+                  {t.FirstURL ? <a href={t.FirstURL} target="_blank" rel="noreferrer">{t.FirstURL}</a> : "(no link)"}
+                </div>
+              </div>
+            )) : <div>No related topics found.</div>}
+          </div>
+
+          <details>
+            <summary>Raw JSON</summary>
+            <pre style={{whiteSpace:"pre-wrap",background:"var(--surface)",padding:"12px",border:"1px solid var(--border)",borderRadius:"10px",color:"var(--text)"}}>
+              {JSON.stringify(raw, null, 2)}
+            </pre>
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Settings() {
+  const [theme, setTheme] = useState(
+    localStorage.getItem("theme") || "dark"
+  );
+
+  const [dev, setDev] = useState(DevMode.isEnabled());
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    localStorage.setItem("theme", next);
+    document.documentElement.setAttribute("data-theme", next);
+  };
+
+  const toggleDev = () => {
+    DevMode.toggle();
+    setDev(DevMode.isEnabled());
+  };
+
+  const clearOS = () => {
+    const ok = confirm("Clear all BrowserOS data?");
+    if (!ok) return;
+
+    localStorage.clear();
+    location.reload();
+  };
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h2>Settings</h2>
+
+      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+
+        <button onClick={toggleTheme}>
+          Theme: {theme}
+        </button>
+
+        <button onClick={toggleDev}>
+          Dev Mode: {dev ? "ON" : "OFF"}
+        </button>
+
+        <button onClick={clearOS} style={{ color: "red" }}>
+          Reset BrowserOS
+        </button>
+
+      </div>
+    </div>
+  );
+}
+        
+/* ─── LEADERBOARD STORAGE ─── */
+const Leaderboards = {
+  keys: {
+    reaction: "browserOS_reaction_scores",
+    aim: "browserOS_aim_scores"
+  },
+
+  get(key) {
+    return JSON.parse(localStorage.getItem(this.keys[key]) || "[]");
+  },
+
+  save(key, entry) {
+    const scores = this.get(key);
+
+    scores.push(entry);
+
+    // reaction = lower is better
+    // aim = higher is better
+    if (key === "reaction") {
+      scores.sort((a, b) => a.time - b.time);
+    } else if (key === "aim") {
+      scores.sort((a, b) => b.finalScore - a.finalScore);
+    }
+
+    localStorage.setItem(this.keys[key], JSON.stringify(scores));
+
+    return scores;
+  }
+};
+    
+/* ─────────────────────────────────────────────
+   🧠 BrowserOS CORE SYSTEM (FILES + TERMINAL)
+   ───────────────────────────────────────────── */
+
+const Bookmarks = {
+  key: "browserOS_bookmarks",
+
+  get() {
+    return JSON.parse(localStorage.getItem(this.key) || "[]");
+  },
+
+  save(list) {
+    localStorage.setItem(this.key, JSON.stringify(list));
+  },
+
+  add(url, title) {
+    const list = this.get();
+
+    // avoid duplicates
+    if (list.some(b => b.url === url)) return list;
+
+    const updated = [...list, { url, title }];
+    this.save(updated);
+    return updated;
+  },
+
+  remove(url) {
+    const updated = this.get().filter(b => b.url !== url);
+    this.save(updated);
+    return updated;
+  }
+};
+
+const DevMode = {
+  key: "browserOS_dev",
+
+  isEnabled() {
+    return localStorage.getItem(this.key) === "true";
+  },
+
+  enable() {
+    localStorage.setItem(this.key, "true");
+  },
+
+  disable() {
+    localStorage.removeItem(this.key);
+  },
+
+  toggle() {
+    this.isEnabled() ? this.disable() : this.enable();
+  },
+
+  login() {
+    const pass = prompt("Enter dev password:");
+
+    if (pass === "your-secure-string-here") {
+      this.enable();
+      return true;
+    }
+
+    alert("Incorrect password");
+    return false;
+  }
+};
+    
+/* ─── VIRTUAL FILE SYSTEM (localStorage) ─── */
+const OSFS = {
+  write(name, content) {
+    localStorage.setItem(name, content);
+  },
+
+  read(name) {
+    return localStorage.getItem(name);
+  },
+
+  exists(name) {
+    return localStorage.getItem(name) !== null;
+  },
+
+  delete(name) {
+    localStorage.removeItem(name);
+  },
+
+  rename(oldName, newName) {
+    const data = localStorage.getItem(oldName);
+
+    if (data === null) return false;
+
+    localStorage.setItem(newName, data);
+    localStorage.removeItem(oldName);
+
+    return true;
+  },
+
+  list() {
+    return Object.keys(localStorage)
+      .filter(k => k.endsWith(".os"));
+  }
+};
+
+/* ─────────────────────────────────────────────
+   BrowserOS Script Runtime (BOS v0.1)
+   ───────────────────────────────────────────── */
+
+async function runBOS(code, api = {}) {
+
+  /* ─────────────────────────────
+     DEFAULT API
+     ───────────────────────────── */
+
+  const runtimeAPI = {
+
+    output: api.output || console.log,
+
+    open: api.open || ((url) => {
+      window.open(
+        url.startsWith("http")
+          ? url
+          : "https://" + url,
+        "_blank"
+      );
+    }),
+
+    theme: api.theme || ((mode) => {
+      document.documentElement.setAttribute(
+        "data-theme",
+        mode
+      );
+
+      localStorage.setItem(
+        "theme",
+        mode
+      );
+    }),
+
+    pause: api.pause || (async (ms) => {
+      await new Promise(r => setTimeout(r, ms));
+    })
+  };
+
+  /* ─────────────────────────────
+     VARIABLES
+     ───────────────────────────── */
+
+  const vars = {};
+
+  /* ─────────────────────────────
+     CLEAN COMMENTS
+     (# comment)
+     ───────────────────────────── */
+
+  code = code.replace(/#.*$/gm, "");
+
+  /* ─────────────────────────────
+     TOKENIZE
+     supports:
+     - line breaks
+     - semicolons
+     ───────────────────────────── */
+
+  const lines = code
+    .replace(/\n/g, ";")
+    .split(";")
+    .map(x => x.trim())
+    .filter(Boolean);
+
+  /* ─────────────────────────────
+     EXECUTION
+     ───────────────────────────── */
+
+  let i = 0;
+
+  while (i < lines.length) {
+
+    const line = lines[i];
+
+    /* ─────────────────────────
+       output
+       output "Hello"
+       output name
+       ───────────────────────── */
+
+    if (line.startsWith("output ")) {
+
+      let value = line.slice(7).trim();
+
+      // string
+      if (
+        value.startsWith('"') &&
+        value.endsWith('"')
+      ) {
+        value = value.slice(1, -1);
+      }
+
+      // variable
+      else if (vars[value] !== undefined) {
+        value = vars[value];
+      }
+
+      // interpolation
+      value = String(value).replace(
+        /\{(.*?)\}/g,
+        (_, v) => vars[v.trim()] ?? ""
+      );
+
+      runtimeAPI.output(value);
+    }
+
+    /* ─────────────────────────
+       let
+       let name = "Max"
+       let x = 5
+       ───────────────────────── */
+
+    else if (line.startsWith("let ")) {
+
+      const expr = line.slice(4);
+
+      const eq = expr.indexOf("=");
+
+      if (eq === -1) {
+        throw new Error(
+          "Invalid let syntax"
+        );
+      }
+
+      const name =
+        expr.slice(0, eq).trim();
+
+      let value =
+        expr.slice(eq + 1).trim();
+
+      // string
+      if (
+        value.startsWith('"') &&
+        value.endsWith('"')
+      ) {
+        value = value.slice(1, -1);
+      }
+
+      // number
+      else if (!isNaN(Number(value))) {
+        value = Number(value);
+      }
+
+      vars[name] = value;
+    }
+
+    /* ─────────────────────────
+       +=
+       x += 1
+       ───────────────────────── */
+
+    else if (line.includes("+=")) {
+
+      const [name, amount] =
+        line.split("+=");
+
+      const key = name.trim();
+
+      const num = Number(amount.trim());
+
+      vars[key] =
+        Number(vars[key] || 0) + num;
+    }
+
+    /* ─────────────────────────
+       -=
+       x -= 1
+       ───────────────────────── */
+
+    else if (line.includes("-=")) {
+
+      const [name, amount] =
+        line.split("-=");
+
+      const key = name.trim();
+
+      const num = Number(amount.trim());
+
+      vars[key] =
+        Number(vars[key] || 0) - num;
+    }
+
+    /* ─────────────────────────
+       open
+       open "google.com"
+       ───────────────────────── */
+
+    else if (line.startsWith("open ")) {
+
+      let url =
+        line.slice(5).trim();
+
+      url = url.replace(/^"|"$/g, "");
+
+      runtimeAPI.open(url);
+    }
+
+    /* ─────────────────────────
+       theme
+       theme dark
+       ───────────────────────── */
+
+    else if (line.startsWith("theme ")) {
+
+      const mode =
+        line.slice(6).trim();
+
+      runtimeAPI.theme(mode);
+    }
+
+    /* ─────────────────────────
+       pause
+       pause 1000
+       ───────────────────────── */
+
+    else if (line.startsWith("pause ")) {
+
+      const ms = Number(
+        line.slice(6).trim()
+      );
+
+      await runtimeAPI.pause(ms);
+    }
+
+    /* ─────────────────────────
+       repeat while
+       repeat while x < 5:
+       ───────────────────────── */
+
+    else if (
+      line.startsWith("repeat while ")
+    ) {
+
+      const condition =
+        line
+          .slice(13)
+          .replace(":", "")
+          .trim();
+
+      const block = [];
+
+      i++;
+
+      while (
+        i < lines.length &&
+        lines[i] !== "end"
+      ) {
+        block.push(lines[i]);
+        i++;
+      }
+
+      while (
+        evaluateCondition(
+          condition,
+          vars
+        )
+      ) {
+        await runBOS(
+          block.join(";"),
+          {
+            ...runtimeAPI,
+            vars
+          }
+        );
+
+        // sync variables back
+        Object.assign(
+          vars,
+          runtimeAPI.vars || vars
+        );
+      }
+    }
+
+    /* ─────────────────────────
+       unknown
+       ───────────────────────── */
+
+    else {
+      runtimeAPI.output(
+        `Unknown command: ${line}`
+      );
+    }
+
+    i++;
+  }
+
+  return vars;
+}
+
+/* ─────────────────────────────────────────────
+   CONDITION EVALUATOR
+   supports:
+   < > <= >= == !=
+   ───────────────────────────────────────────── */
+
+function evaluateCondition(
+  condition,
+  vars
+) {
+
+  const ops = [
+    "<=",
+    ">=",
+    "==",
+    "!=",
+    "<",
+    ">"
+  ];
+
+  for (const op of ops) {
+
+    if (condition.includes(op)) {
+
+      const [left, right] =
+        condition.split(op);
+
+      const a =
+        parseValue(left.trim(), vars);
+
+      const b =
+        parseValue(right.trim(), vars);
+
+      switch (op) {
+
+        case "<":
+          return a < b;
+
+        case ">":
+          return a > b;
+
+        case "<=":
+          return a <= b;
+
+        case ">=":
+          return a >= b;
+
+        case "==":
+          return a == b;
+
+        case "!=":
+          return a != b;
+      }
+    }
+  }
+
+  return false;
+}
+
+/* ─────────────────────────────────────────────
+   VALUE PARSER
+   ───────────────────────────────────────────── */
+
+function parseValue(v, vars) {
+
+  if (vars[v] !== undefined) {
+    return vars[v];
+  }
+
+  if (!isNaN(Number(v))) {
+    return Number(v);
+  }
+
+  return v;
+}
+
+function handleCommand(input){
+
+  const args = input.trim().split(" ");
+  const cmd = args[0];
+
+  /* RUN FILE */
+  if(cmd === "run"){
+
+    const filename = args[1];
+
+    if(!FILES[filename]){
+      terminalPrint("File not found.");
+      return;
+    }
+
+    runOSCode(FILES[filename]);
+    return;
+  }
+
+}
+
+async function runOSCode(code){
+
+  const lines = code.split("\n");
+
+  const vars = {};
+
+  for(let rawLine of lines){
+
+    let line = rawLine.trim();
+
+    if(!line) continue;
+
+    /* COMMENTS */
+    if(line.startsWith("#")) continue;
+
+    /* OUTPUT */
+    if(line.startsWith("output ")){
+
+      let value = line.slice(7).trim();
+
+      // STRING
+      if(value.startsWith('"') && value.endsWith('"')){
+        terminalPrint(value.slice(1,-1));
+      }
+
+      // VARIABLE
+      else if(vars[value] !== undefined){
+        terminalPrint(vars[value]);
+      }
+
+      else{
+        terminalPrint("Unknown value: " + value);
+      }
+    }
+
+    /* LET VARIABLE */
+    else if(line.startsWith("let ")){
+
+      const match = line.match(/^let\s+(\w+)\s*=\s*(.+)$/);
+
+      if(match){
+
+        const name = match[1];
+        let value = match[2];
+
+        // STRING
+        if(value.startsWith('"') && value.endsWith('"')){
+          value = value.slice(1,-1);
+        }
+
+        // NUMBER
+        else if(!isNaN(value)){
+          value = Number(value);
+        }
+
+        vars[name] = value;
+      }
+    }
+
+    /* OPEN WEBSITE */
+    else if(line.startsWith("open ")){
+
+      let url = line.slice(5).trim();
+
+      url = url.replaceAll('"',"");
+
+      window.open("https://" + url, "_blank");
+    }
+
+    /* THEME */
+    else if(line === "theme dark"){
+      document.body.classList.add("dark");
+    }
+
+    else if(line === "theme light"){
+      document.body.classList.remove("dark");
+    }
+
+    /* PAUSE */
+    else if(line.startsWith("pause ")){
+
+      const ms = Number(line.slice(6));
+
+      await new Promise(r => setTimeout(r, ms));
+    }
+
+    else{
+      terminalPrint("Unknown command: " + line);
+    }
+
+  }
+
+}
+
+function terminalPrint(text){
+
+  const div = document.createElement("div");
+
+  div.textContent = text;
+
+  terminalElement.appendChild(div);
+}
+    
+/* ─── TERMINAL RUNTIME ENGINE ─── */
+function createTerminalRuntime({ openSite, setOutput }) {
+
+  const commands = {
+    help: {
+      desc: "Show available commands",
+      run: () => {
+        return Object.entries(commands)
+          .map(([name, cmd]) =>
+            `--${name}`.padEnd(16) + cmd.desc
+          )
+          .join("\n");
+      }
+    },
+
+    opensite: {
+      desc: "Open a website",
+      run: (arg) => {
+        if (!arg) return "Usage: ostools --opensite example.com";
+        const url = arg.startsWith("http") ? arg : "https://" + arg;
+        openSite(url);
+        return `Opening ${url}`;
+      }
+    },
+
+    wr: {
+      desc: "Write a .os file (stored in BrowserOS)",
+      run: (arg) => {
+        if (!arg) return "Usage: ostools --wr filename.os";
+
+        const code = prompt("Enter code for " + arg);
+        if (code === null) return "Cancelled";
+
+        OSFS.write(arg, code);
+        return `Saved ${arg}`;
+      }
+    },
+
+    run: {
+      desc: "Run a .os file",
+      run: async (arg) => {
+    
+        if (!DevMode.isEnabled()) {
+          return "Developer mode required";
+        }
+    
+        if (!arg) {
+          return "Usage: ostools --run file.os";
+        }
+    
+        const code = OSFS.read(arg);
+    
+        if (!code) {
+          return "File not found";
+        }
+    
+        try {
+    
+          await runBOS(code, {
+    
+            output: (text) => {
+              setOutput(prev => [
+                ...prev,
+                String(text)
+              ]);
+            },
+    
+            open: (url) => {
+              const final =
+                url.startsWith("http")
+                  ? url
+                  : "https://" + url;
+    
+              openSite(final);
+            },
+    
+            theme: (mode) => {
+    
+              document.documentElement.setAttribute(
+                "data-theme",
+                mode
+              );
+    
+              localStorage.setItem(
+                "theme",
+                mode
+              );
+            }
+    
+          });
+    
+          return `Finished ${arg}`;
+    
+        } catch (e) {
+    
+          return "Runtime error: " + e.message;
+        }
+      }
+},
+
+    ls: {
+      desc: "List .os files",
+      run: () => {
+        const files = OSFS.list();
+        return files.length ? files.join("\n") : "No .os files found";
+      }
+    },
+    cat: {
+      desc: "Read a file",
+      run: (arg) => {
+        if (!arg) {
+          return "Usage: ostools --cat file.os";
+        }
+    
+        const data = OSFS.read(arg);
+    
+        return data ?? "File not found";
+      }
+    },
+    rm: {
+      desc: "Delete a file",
+      run: (arg) => {
+        if (!arg) {
+          return "Usage: ostools --rm file.os";
+        }
+    
+        if (!OSFS.exists(arg)) {
+          return "File not found";
+        }
+    
+        OSFS.delete(arg);
+    
+        return `Deleted ${arg}`;
+      }
+    },
+    touch: {
+      desc: "Create empty file",
+      run: (arg) => {
+        if (!arg) {
+          return "Usage: ostools --touch file.os";
+        }
+    
+        if (OSFS.exists(arg)) {
+          return "File already exists";
+        }
+    
+        OSFS.write(arg, "");
+    
+        return `Created ${arg}`;
+      }
+    },
+    rename: {
+      desc: "Rename a file",
+      run: (arg) => {
+        const [oldName, newName] = arg.split(" ");
+    
+        if (!oldName || !newName) {
+          return "Usage: ostools --rename old.os new.os";
+        }
+    
+        const ok = OSFS.rename(oldName, newName);
+    
+        return ok
+          ? `Renamed ${oldName} → ${newName}`
+          : "File not found";
+      }
+    },
+    apps: {
+      desc: "List installed apps",
+      run: () => {
+        return Object.entries(apps)
+          .map(([key, app]) =>
+            `${app.icon} ${key}.os`
+          )
+          .join("\n");
+      }
+    },
+    neofetch: {
+      desc: "Show BrowserOS system info",
+      run: () => {
+        return `
+    BrowserOS v1.1.3
+    
+    Theme: ${localStorage.getItem("theme") || "dark"}
+    Installed Apps: ${Object.keys(apps).length}
+    Stored Files: ${OSFS.list().length}
+    
+    Runtime: React 18
+    Storage: localStorage FS
+    Engine: BrowserOS Shell
+        `.trim();
+      }
+    },
+    edit: {
+      desc: "Edit a file",
+      run: (arg) => {
+        if (!arg) {
+          return "Usage: ostools --edit file.os";
+        }
+    
+        if (!OSFS.exists(arg)) {
+          return "File not found";
+        }
+    
+        const oldCode = OSFS.read(arg);
+    
+        const updated = prompt(
+          "Editing " + arg,
+          oldCode
+        );
+    
+        if (updated === null) {
+          return "Edit cancelled";
+        }
+    
+        OSFS.write(arg, updated);
+    
+        return `Updated ${arg}`;
+      }
+    },
+    exitdevmode: {
+      desc: "Disable dev mode",
+      run: () => {
+        DevMode.disable();
+        return "Dev mode disabled";
+      }
+    },
+    
+    devlogin: {
+      desc: "Enable dev mode",
+      run: () => {
+        return DevMode.login()
+          ? "Dev mode enabled"
+          : "Access denied";
+      }
+    }
+  };
+
+  function parse(input) {
+    input = input.trim();
+
+    if (!input) return "";
+
+    const parts = input.split(" ");
+    const base = parts[0];
+    const flag = parts[1]?.replace("--", "");
+    const arg = parts.slice(2).join(" ").replace(/"/g, "");
+
+    if (base === "help") {
+      return commands.help.run();
+    }
+
+    if (base !== "ostools") {
+      return "Command not found. Type 'help' for available commands.";
+    }
+
+    const cmd = commands[flag];
+
+    if (!cmd) {
+      return "Unknown command. Type 'ostools --help'";
+    }
+
+    try {
+        const result = cmd.run(arg);
+        
+        if (result instanceof Promise) {
+          return result;
+        }
+        
+        return result;
+    } catch (e) {
+      return "Error: " + e.message;
+    }
+  }
+
+  return { parse };
+}
+    
+/* ─── APPS REGISTRY ─── */
+const apps = {
+  homepage:{title:"Home",icon:"🌐",component:({openApp})=><HomePage openApp={openApp}/>},
+  bouncyball:{title:"Bouncy Ball",icon:"🟣",component:BouncyBall},
+    reactiontime:{
+      title:"Reaction Time",
+      icon:"⚡",
+      component:(props)=><ReactionTime {...props}/>
+    },
+  notes:{title:"Notes",icon:"📝",component:Notes},
+  aimtrainer:{title:"Aim Trainer",icon:"🎯",component:AimTrainer},
+  profile:{title:"Profile",icon:"👤",component:Profile},
+  store:{title:"App Store",icon:"🛍️",component:({openApp})=><Store openApp={openApp}/>},
+    terminal: {
+      title: "Terminal",
+      icon: "⌨️",
+      component: (props) => <Terminal {...props} />
+    },
+    search:{title:"Search",icon:"🔎",component:DdgSearch},
+    leaderboard:{
+      title:"Leaderboard",
+      icon:"🏆",
+      component:Leaderboard
+    },
+    settings: {
+      title: "Settings",
+      icon: "⚙️",
+      component: Settings
+    }
+};
+
+function InternalPage({name,openApp,openSite}){
+  const app = apps[name];
+  if(!app) return <div style={{padding:30,color:"var(--text-muted)"}}>App not found: <strong>{name}.os</strong></div>;
+  const Comp = app.component;
+  return <Comp openApp={openApp} openSite={openSite} />;
+}
+
+/* ─── MAIN APP ─── */
+const MAX_TABS = 11;
+const DEFAULT_TABS = [{title:"Home",icon:"🌐",type:"internal",data:"homepage"}];
+
+function App() {
+
+  /* ─────────────────────────────
+     🧠 STATE
+  ───────────────────────────── */
+
+  const [bookmarks, setBookmarks] = useState(Bookmarks.get());
+
+  const [tabs, setTabs] = useState(DEFAULT_TABS);
+  const [cur, setCur] = useState(0);
+  const [input, setInput] = useState("");
+  const inputRef = useRef(null);
+    const [showFeedback, setShowFeedback] = useState(
+      localStorage.getItem("hideFeedbackChip") !== "true"
+    );
+    
+    const closeFeedback = () => {
+      localStorage.setItem("hideFeedbackChip", "true");
+      setShowFeedback(false);
+    };
+
+  const [theme, setTheme] = useState(
+    localStorage.getItem("theme") || "dark"
+  );
+
+  /* ─────────────────────────────
+     🔐 DEV MODE (NEW)
+  ───────────────────────────── */
+
+  const [devMode, setDevMode] = useState(DevMode.isEnabled());
+
+  useEffect(() => {
+    const sync = () => setDevMode(DevMode.isEnabled());
+    sync();
+
+    // lightweight polling (since no event system yet)
+    const id = setInterval(sync, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  /* ─────────────────────────────
+     📌 DERIVED STATE (SAFER)
+  ───────────────────────────── */
+
+  const currentTab = tabs[cur];
+  const currentUrl =
+    currentTab?.type === "web" ? currentTab.data : null;
+
+  const isBookmarked =
+    currentUrl &&
+    bookmarks.some(b => b.url === currentUrl);
+
+  /* ─────────────────────────────
+     🌐 OPEN SITE
+  ───────────────────────────── */
+
+  const openSite = (url) => {
+    const newTab = {
+      title: new URL(url).hostname,
+      icon: "🌐",
+      type: "web",
+      data: url
+    };
+
+    setTabs(prev => {
+      const next = [...prev, newTab];
+      setCur(next.length - 1);
+      return next;
+    });
+  };
+
+  /* ─────────────────────────────
+     🎨 THEME SYNC
+  ───────────────────────────── */
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+
+  /* ─────────────────────────────
+     💾 RESTORE SESSION
+  ───────────────────────────── */
+
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("browserOS_v3") || "{}");
+
+      if (s.tabs?.length) {
+        setTabs(s.tabs.slice(0, MAX_TABS));
+        setCur(Math.min(s.cur || 0, s.tabs.length - 1));
+      }
+    } catch (e) {
+      console.warn("Restore failed:", e);
+    }
+  }, []);
+
+  /* ─────────────────────────────
+     💾 SAVE SESSION
+  ───────────────────────────── */
+
+  useEffect(() => {
+    localStorage.setItem(
+      "browserOS_v3",
+      JSON.stringify({ tabs, cur })
+    );
+  }, [tabs, cur]);
+
+  /* ─────────────────────────────
+     🔎 NAVIGATION
+  ───────────────────────────── */
+
+  const navigate = useCallback(() => {
+    let val = input.trim();
+    if (!val) return;
+
+    // .os apps
+    if (val.endsWith(".os")) {
+      const key = val.replace(".os", "").toLowerCase();
+
+      if (apps[key]) {
+        const next = [...tabs];
+        next[cur] = {
+          title: apps[key].title,
+          icon: apps[key].icon,
+          type: "internal",
+          data: key
+        };
+
+        setTabs(next);
+        setInput("");
+      }
+      return;
+    }
+
+    let url;
+
+    if (val.includes(".") && !val.includes(" ")) {
+      url = val.startsWith("http") ? val : "https://" + val;
+    } else {
+      url =
+        "https://www.google.com/search?q=" +
+        encodeURIComponent(val);
+    }
+
+    const next = [...tabs];
+    next[cur] = {
+      title: val.length > 24 ? val.slice(0, 22) + "…" : val,
+      icon: "🌐",
+      type: "web",
+      data: url
+    };
+
+    setTabs(next);
+    setInput("");
+  }, [input, tabs, cur]);
+
+  /* ─────────────────────────────
+     📦 OPEN APP
+  ───────────────────────────── */
+
+  const openApp = useCallback((key) => {
+    if (!apps[key]) return;
+
+    const existing = tabs.findIndex(
+      t => t.type === "internal" && t.data === key
+    );
+
+    if (existing !== -1) {
+      setCur(existing);
+      return;
+    }
+
+    const next = [...tabs];
+    next[cur] = {
+      title: apps[key].title,
+      icon: apps[key].icon,
+      type: "internal",
+      data: key
+    };
+
+    setTabs(next);
+  }, [tabs, cur]);
+
+  /* ─────────────────────────────
+     ➕ TAB MGMT (SAFE UPDATE)
+  ───────────────────────────── */
+
+  const newTab = () => {
+    if (tabs.length >= MAX_TABS) return alert("Max tabs reached");
+
+    setTabs(prev => {
+      const next = [
+        ...prev,
+        { title: "Home", icon: "🌐", type: "internal", data: "homepage" }
+      ];
+      setCur(next.length - 1);
+      return next;
+    });
+
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
+
+  const closeTab = (i, e) => {
+    e.stopPropagation();
+
+    if (tabs.length === 1) return alert("At least one tab required");
+
+    setTabs(prev => {
+      const next = prev.filter((_, idx) => idx !== i);
+      setCur(c => Math.max(0, i <= c ? c - 1 : c));
+      return next;
+    });
+  };
+
+  /* ─────────────────────────────
+     ⭐ BOOKMARKS
+  ───────────────────────────── */
+
+  const toggleBookmark = () => {
+    if (!currentUrl) return;
+
+    const title =
+      currentTab.title || new URL(currentUrl).hostname;
+
+    const list = Bookmarks.get();
+    const exists = list.some(b => b.url === currentUrl);
+
+    if (exists) Bookmarks.remove(currentUrl);
+    else Bookmarks.add(currentUrl, title);
+
+    setBookmarks(Bookmarks.get());
+  };
+
+  /* ─────────────────────────────
+     🎨 RENDER
+  ───────────────────────────── */
+
+  return (
+    <div className="shell">
+
+      {/* DEV MODE INDICATOR (NEW) */}
+      {devMode && (
+        <div style={{
+          position: "fixed",
+          top: 6,
+          right: 10,
+          fontSize: "10px",
+          color: "#f87171",
+          zIndex: 99999,
+          fontWeight: 700
+        }}>
+          DEV MODE
+        </div>
+      )}
+
+      <div className="chrome">
+
+        {/* TAB ROW */}
+        <div className="tabrow">
+          <button className="new-tab-btn" onClick={newTab}>+</button>
+
+          {tabs.map((t, i) => (
+            <div
+              key={i}
+              className={"tab" + (i === cur ? " active" : "")}
+              onClick={() => setCur(i)}
+            >
+              <span>{t.icon}</span>
+              <span className="tab-title">{t.title}</span>
+              <span className="close-btn" onClick={(e) => closeTab(i, e)}>✕</span>
+            </div>
+          ))}
+        </div>
+
+        {/* TOOLBAR */}
+        <div className="toolbar" style={{ position: "relative" }}>
+
+          <div className="nav-btn">⌂</div>
+
+          <input
+            ref={inputRef}
+            className="url-bar"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && navigate()}
+            placeholder="Search or enter address…"
+          />
+
+          <button
+            className={"theme-toggle " + theme}
+            onClick={() =>
+              setTheme(theme === "dark" ? "light" : "dark")
+            }
+          >
+            <div className="theme-toggle-track">
+              <div className="theme-toggle-thumb">
+                {theme === "dark" ? "🌙" : "☀️"}
+              </div>
+            </div>
+          </button>
+
+          <button className="nav-btn" onClick={toggleBookmark}>
+            {isBookmarked ? "⭐" : "☆"}
+          </button>
+
+          <button className="go-btn" onClick={navigate}>
+            GO
+          </button>
+        <div className="discord-popup">
+          💬 Join our{" "}
+          <a href="https://discord.gg/GbVemtmxbY" target="_blank" rel="noreferrer">
+            Discord server
+          </a>
+        </div>
+        </div>
+
+        {/* BOOKMARKS */}
+        <div className="bookmarks-bar">
+          {bookmarks.map((b, i) => (
+            <div
+              key={i}
+              className="bookmark-item"
+              onClick={() => openSite(b.url)}
+            >
+              ⭐ {b.title}
+            </div>
+          ))}
+        </div>
+
+      </div>
+
+      {/* CONTENT */}
+      <div className="content">
+        {tabs.map((t, i) => (
+          <div key={i} className={"page" + (i === cur ? " active" : "")}>
+            {t.type === "web"
+              ? <iframe src={t.data} title={t.title} />
+              : <InternalPage
+                  name={t.data}
+                  openApp={openApp}
+                  openSite={openSite}
+                />
+            }
+          </div>
+        ))}
+      </div>
+
+      {/* FEEDBACK */}
+        {showFeedback && (
+          <div
+            style={{
+              position: "fixed",
+              bottom: "18px",
+              right: "18px",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              zIndex: 99999
+            }}
+          >
+        
+            <a
+              className="feedback-chip"
+              href="https://forms.gle/SnXoZpFuJM1sxEdv6"
+              target="_blank"
+              rel="noreferrer"
+            >
+              💬 Feedback
+            </a>
+        
+            <button
+              onClick={closeFeedback}
+              style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "999px",
+                border: "1px solid var(--border)",
+                background: "var(--surface2)",
+                color: "var(--text)",
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
+              }}
+            >
+              ✕
+            </button>
+        
+          </div>
+        )}
+
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
