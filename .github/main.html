@@ -751,16 +751,24 @@ function BouncyBall(){
   );
 }
 
-/* ─── REACTION TIME ─── */
+/* ─── REACTION TIME (UPDATED: SESSION SYSTEM) ─── */
 function ReactionTime({ openApp }) {
-    const [sessionState, setSessionState] = useState("select"); 
-    // "select" | "playing" | "finished"
-    
-    const [totalRounds, setTotalRounds] = useState(5);
-    const [round, setRound] = useState(0);
-    
-    const [sessionResults, setSessionResults] = useState([]);
-  const [state, setState] = useState("idle");
+
+  /* ─────────────────────────────
+     🧠 CORE STATE
+  ───────────────────────────── */
+
+  const [state, setState] = useState("idle"); 
+  // idle | waiting | ready | result
+
+  const [sessionState, setSessionState] = useState("select");
+  // select | playing | finished
+
+  const [totalRounds, setTotalRounds] = useState(5);
+  const [round, setRound] = useState(0);
+
+  const [sessionResults, setSessionResults] = useState([]);
+
   const [message, setMessage] = useState("Hold anywhere to start");
   const [startTime, setStartTime] = useState(null);
   const [result, setResult] = useState(null);
@@ -773,13 +781,41 @@ function ReactionTime({ openApp }) {
 
   const holdTimer = useRef(null);
   const randomTimer = useRef(null);
-    const nextRound = (reactionTime) => {
-    
-      const newResults = [...sessionResults, reactionTime];
-      setSessionResults(newResults);
-    
+
+  /* ─────────────────────────────
+     📊 LOAD LEADERBOARD
+  ───────────────────────────── */
+
+  useEffect(() => {
+    setLeaderboard(
+      (Leaderboards.get("reaction") || []).slice(0, 5)
+    );
+  }, []);
+
+  /* ─────────────────────────────
+     🧹 CLEANUP (PREVENT CRASHES)
+  ───────────────────────────── */
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(holdTimer.current);
+      clearTimeout(randomTimer.current);
+    };
+  }, []);
+
+  /* ─────────────────────────────
+     🎮 ROUND ENGINE
+  ───────────────────────────── */
+
+  const nextRound = (reactionTime) => {
+
+    if (reactionTime == null || Number.isNaN(reactionTime)) return;
+
+    setSessionResults(prev => {
+      const updated = [...prev, reactionTime];
+
       const next = round + 1;
-    
+
       if (next >= totalRounds) {
         setSessionState("finished");
         setState("idle");
@@ -789,28 +825,24 @@ function ReactionTime({ openApp }) {
         setState("idle");
         setMessage("Hold anywhere to start");
       }
-    
-      setResult(null);
-      setStartTime(null);
-    };
-  /* ─────────────────────────────
-     LOAD TOP 5 SCORES
-     ───────────────────────────── */
 
-    useEffect(() => {
-      setLeaderboard(
-        Leaderboards
-          .get("reaction")
-          .slice(0, 5)
-      );
-    }, []);
+      return updated;
+    });
+
+    setResult(null);
+    setStartTime(null);
+
+    clearTimeout(holdTimer.current);
+    clearTimeout(randomTimer.current);
+  };
 
   /* ─────────────────────────────
-     START HOLD
-     ───────────────────────────── */
+     🟢 START HOLD
+  ───────────────────────────── */
 
   const handleDown = () => {
 
+    if (sessionState !== "playing") return;
     if (state !== "idle") return;
 
     setMessage("Keep holding…");
@@ -820,8 +852,7 @@ function ReactionTime({ openApp }) {
       setState("waiting");
       setMessage("Wait for it…");
 
-      const delay =
-        1500 + Math.random() * 6000;
+      const delay = 1500 + Math.random() * 6000;
 
       randomTimer.current = setTimeout(() => {
 
@@ -836,34 +867,34 @@ function ReactionTime({ openApp }) {
   };
 
   /* ─────────────────────────────
-     RELEASE
-     ───────────────────────────── */
+     🔴 RELEASE
+  ───────────────────────────── */
 
   const handleUp = () => {
 
-    // released too early
+    if (sessionState !== "playing") return;
+
+    // too early
     if (state === "idle") {
-
       clearTimeout(holdTimer.current);
-
       setMessage("Hold for at least 1 second");
+      return;
     }
 
-    // released before green
-    else if (state === "waiting") {
-
+    // false start
+    if (state === "waiting") {
       clearTimeout(randomTimer.current);
-
       setState("idle");
       setMessage("Too early! Try again");
+      return;
     }
 
-    // successful reaction
-    else if (state === "ready") {
+    // success
+    if (state === "ready") {
 
-      const t = Math.round(
-        performance.now() - startTime
-      );
+      if (!startTime) return;
+
+      const t = Math.round(performance.now() - startTime);
 
       setResult(t);
       setState("result");
@@ -871,33 +902,31 @@ function ReactionTime({ openApp }) {
   };
 
   /* ─────────────────────────────
-     SAVE SCORE
-     ───────────────────────────── */
+     💾 SAVE ROUND
+  ───────────────────────────── */
 
-    const saveRound = () => {
-    
-      if (!name.trim()) return;
-    
-      const entry = {
-        name: name.trim(),
-        time: result,
-        date: Date.now()
-      };
-    
-      Leaderboards.save("reaction", entry);
-    
-      const updated = Leaderboards
-        .get("reaction")
-        .slice(0, 5);
-    
-      setLeaderboard(updated);
-    
-      nextRound(result);
+  const saveRound = () => {
+
+    if (!name.trim()) return;
+    if (result == null) return;
+
+    const entry = {
+      name: name.trim(),
+      time: result,
+      date: Date.now()
     };
 
+    Leaderboards.save("reaction", entry);
+
+    const all = Leaderboards.get("reaction") || [];
+    setLeaderboard(all.slice(0, 5));
+
+    nextRound(result);
+  };
+
   /* ─────────────────────────────
-     UI HELPERS
-     ───────────────────────────── */
+     🎨 UI HELPERS
+  ───────────────────────────── */
 
   const bgMap = {
     idle: "#080c12",
@@ -906,17 +935,91 @@ function ReactionTime({ openApp }) {
     result: "#080c12"
   };
 
-  const medals = [
-    "🥇",
-    "🥈",
-    "🥉",
-    "🎖",
-    "5"
-  ];
+  const medals = ["🥇", "🥈", "🥉", "🎖", "5"];
 
   /* ─────────────────────────────
-     RENDER
-     ───────────────────────────── */
+     🧾 SESSION SELECT SCREEN
+  ───────────────────────────── */
+
+  if (sessionState === "select") {
+    return (
+      <div className="reaction-wrap">
+
+        <div className="reaction-msg">
+          Choose session length
+        </div>
+
+        {[1, 3, 5, 10, 15, 20].map(n => (
+          <button
+            key={n}
+            className="reaction-btn"
+            onClick={() => {
+
+              clearTimeout(holdTimer.current);
+              clearTimeout(randomTimer.current);
+
+              setTotalRounds(n);
+              setRound(0);
+              setSessionResults([]);
+
+              setResult(null);
+              setStartTime(null);
+
+              setSessionState("playing");
+              setState("idle");
+            }}
+          >
+            {n} rounds
+          </button>
+        ))}
+
+      </div>
+    );
+  }
+
+  /* ─────────────────────────────
+     🏁 SESSION FINISHED SCREEN
+  ───────────────────────────── */
+
+  if (sessionState === "finished") {
+
+    const avg =
+      sessionResults.reduce((a, b) => a + b, 0) /
+      sessionResults.length;
+
+    const best = Math.min(...sessionResults);
+    const worst = Math.max(...sessionResults);
+
+    return (
+      <div className="reaction-wrap">
+
+        <div className="reaction-result">
+
+          <h2>Session Complete</h2>
+
+          <p>Avg: {Math.round(avg)}ms</p>
+          <p>Best: {best}ms</p>
+          <p>Worst: {worst}ms</p>
+
+          <button
+            className="reaction-btn"
+            onClick={() => {
+              setSessionState("select");
+              setSessionResults([]);
+              setRound(0);
+            }}
+          >
+            New Session
+          </button>
+
+        </div>
+      </div>
+    );
+  }
+
+  /* ─────────────────────────────
+     🎮 MAIN GAME UI
+  ───────────────────────────── */
 
   return (
 
@@ -926,51 +1029,43 @@ function ReactionTime({ openApp }) {
 
       onMouseDown={handleDown}
       onMouseUp={handleUp}
-
       onTouchStart={handleDown}
       onTouchEnd={handleUp}
     >
 
-      {/* ACTIVE GAME MESSAGE */}
+      {/* ROUND COUNTER */}
+      <div
+        style={{
+          position: "absolute",
+          top: 10,
+          right: 10,
+          fontSize: 12,
+          opacity: 0.7
+        }}
+      >
+        {round + 1}/{totalRounds}
+      </div>
+
+      {/* MESSAGE */}
       {state !== "result" && (
-
         <div className="reaction-msg">
-
           {state === "ready"
-            ? (
-              <span
-                style={{
-                  color: "#c4b5fd",
-                  fontSize: "36px"
-                }}
-              >
+            ? <span style={{ color: "#c4b5fd", fontSize: "36px" }}>
                 ⚡ {message}
               </span>
-            )
             : message}
-
         </div>
       )}
 
       {/* RESULT SCREEN */}
       {state === "result" && (
-
         <div
           className="reaction-result"
           onClick={e => e.stopPropagation()}
         >
 
           <div className="reaction-ms">
-            {result}
-
-            <span
-              style={{
-                fontSize: "24px",
-                marginLeft: "4px"
-              }}
-            >
-              ms
-            </span>
+            {result} <span>ms</span>
           </div>
 
           <div className="reaction-label">
@@ -981,30 +1076,18 @@ function ReactionTime({ openApp }) {
 
             <input
               className="reaction-input"
-
               placeholder="Your name"
-
               value={name}
-
-              onChange={e =>
-                setName(e.target.value)
-              }
-
-              onKeyDown={e =>
-                e.key === "Enter" && saveScore()
-              }
+              onChange={e => setName(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && saveRound()}
             />
 
-            <button
-              className="reaction-btn"
-              onClick={saveRound}
-            >
+            <button className="reaction-btn" onClick={saveRound}>
               Save
             </button>
 
             <button
               className="reaction-btn"
-
               onClick={() => {
                 setState("idle");
                 setMessage("Hold anywhere to start");
@@ -1020,39 +1103,19 @@ function ReactionTime({ openApp }) {
 
       {/* LEADERBOARD */}
       {leaderboard.length > 0 && (
-
-        <div
-          className="lb"
-          onClick={e => e.stopPropagation()}
-        >
+        <div className="lb" onClick={e => e.stopPropagation()}>
 
           <h4>Leaderboard</h4>
 
           {leaderboard.map((e, i) => (
-
-            <div
-              key={i}
-              className="lb-row"
-            >
-
-              <span className="lb-rank">
-                {medals[i]} {e.name}
-              </span>
-
-              <span className="lb-time">
-                {e.time}ms
-              </span>
-
+            <div key={i} className="lb-row">
+              <span>{medals[i]} {e.name}</span>
+              <span>{e.time}ms</span>
             </div>
           ))}
 
-          {/* VIEW FULL LEADERBOARD */}
           <div
-
-            onClick={() =>
-              openApp("leaderboard")
-            }
-
+            onClick={() => openApp("leaderboard")}
             style={{
               marginTop: 12,
               fontSize: 11,
@@ -1546,6 +1609,36 @@ const storeApps = [
       name:"Leaderboard",
       desc:"Global reaction rankings"
     },
+    {
+      key:"play2048",
+      icon:"🟨",
+      name:"2048",
+      desc:"Classic 2048 puzzle game"
+    },
+    {
+      key:"flappybird",
+      icon:"🐤",
+      name:"Flappy Bird",
+      desc:"Flappy Bird for BrowserOS"
+    },
+    {
+      key:"snake",
+      icon:"🐍",
+      name:"Snake",
+      desc:"Snake for BrowserOS"
+    },
+    {
+      key:"winterpixelstats",
+      icon:"📈",
+      name:"Winterpixel Stats Finder",
+      desc:"Find statistics for RBR"
+    },
+    {
+      key:"geometrydash",
+      icon:"💨",
+      name:"Geometry Dash",
+      desc:"Geometry Dash Prototype for BrowserOS"
+    },
 ];
 
 function Store({openApp}){
@@ -1608,26 +1701,112 @@ const quickApps = [
   {key:"store",icon:"🛍️",label:"Store"},
   {key:"search",icon:"🔎",label:"Search"},
   {key:"terminal",icon:"⌨️",label:"Terminal"},
-    { key: "settings", icon: "⚙️", label: "Settings" }
+    { key: "settings", icon: "⚙️", label: "Settings" },
+    {key:"play2048",icon:"🟨",label:"2048"},
+    {key:"flappybird",icon:"🐤",label:"Flappy Bird"},
+    {key:"snake",icon:"🐍",label:"Snake"},
+    {key:"winterpixelstats",icon:"📈",label:"Winterpixel Stats Finder"},
+    {key:"geometrydash",icon:"💨",label:"Geometry Dash"}
 ];
+    
+function HomePage({ openApp }) {
 
-function HomePage({openApp}){
   return (
-    <div className="home internal">
-      <div>
-        <div className="home-logo">BrowserOS</div>
-        <div className="home-sub" style={{marginTop:8}}>Your personal mini-OS</div>
+
+    <div
+      className="home internal"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        height: "100%",
+        paddingTop: "30px",
+        boxSizing: "border-box",
+        overflowY: "auto"
+      }}
+    >
+
+      {/* ─────────────────────────────
+         TITLE AREA
+      ───────────────────────────── */}
+
+      <div
+        style={{
+          textAlign: "center",
+          marginBottom: "30px",
+          flexShrink: 0
+        }}
+      >
+
+        <div
+          className="home-logo"
+          style={{
+            fontSize: "42px",
+            fontWeight: "bold"
+          }}
+        >
+          BrowserOS
+        </div>
+
+        <div
+          className="home-sub"
+          style={{
+            marginTop: 8,
+            opacity: 0.7
+          }}
+        >
+          Your personal mini-OS
+        </div>
+
       </div>
-      <div className="home-grid">
-        {quickApps.map(a=>(
-          <div key={a.key} className="home-app" onClick={()=>openApp&&openApp(a.key)}>
-            <div className="icon">{a.icon}</div>
-            <div className="label">{a.label}</div>
+
+      {/* ─────────────────────────────
+         APP GRID
+      ───────────────────────────── */}
+
+      <div
+        className="home-grid"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+          gap: "20px",
+          width: "100%",
+          maxWidth: "700px",
+          padding: "10px"
+        }}
+      >
+
+        {quickApps.map(a => (
+
+          <div
+            key={a.key}
+            className="home-app"
+            onClick={() => openApp && openApp(a.key)}
+            style={{
+              cursor: "pointer",
+              textAlign: "center"
+            }}
+          >
+
+            <div className="icon">
+              {a.icon}
+            </div>
+
+            <div className="label">
+              {a.label}
+            </div>
+
           </div>
+
         ))}
+
       </div>
+
     </div>
+
   );
+
 }
 
 /* ─── TERMINAL APP ─── */
@@ -1697,6 +1876,1961 @@ function Terminal({ openSite }) {
   );
 }
 
+function GeometryDash() {
+
+  const { useRef, useEffect, useState } = React;
+
+  const canvasRef = useRef(null);
+
+  /* ─────────────────────────────
+     UI STATE
+  ───────────────────────────── */
+
+  const [mode, setMode] = useState("menu");
+  const [score, setScore] = useState(0);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+
+    if (mode === "menu") return;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+
+    canvas.width = 900;
+    canvas.height = 320;
+
+    /* ─────────────────────────────
+       PLAYER
+    ───────────────────────────── */
+
+    const player = {
+      x: 120,
+      y: 260,
+      w: 24,
+      h: 24,
+      velY: 0,
+      jumping: false,
+      mode: "cube" // cube | ship
+    };
+
+    const gravity = 0.6;
+    const jumpPower = -11;
+
+    let running = true;
+    let animationId = null;
+
+    /* ─────────────────────────────
+       LEVELS
+    ───────────────────────────── */
+
+    const levels = {
+
+      /* ─────────────────────────────
+         LEVEL 1 — STEREO MADNESS STYLE
+      ───────────────────────────── */
+
+      level1: [
+
+        // intro spikes
+        { x: 600, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 720, y: 260, w: 25, h: 40, type: "deadly" },
+
+        // simple platforms
+        { x: 900, y: 230, w: 120, h: 20, type: "safe" },
+        { x: 1100, y: 200, w: 120, h: 20, type: "safe" },
+
+        // spikes underneath
+        { x: 1040, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 1240, y: 260, w: 25, h: 40, type: "deadly" },
+
+        // jump pad section
+        { x: 1450, y: 275, w: 50, h: 8, type: "jumpPad" },
+
+        // staircase
+        { x: 1700, y: 240, w: 100, h: 20, type: "safe" },
+        { x: 1860, y: 210, w: 100, h: 20, type: "safe" },
+        { x: 2020, y: 180, w: 100, h: 20, type: "safe" },
+
+        // staircase spikes
+        { x: 1820, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 1980, y: 260, w: 25, h: 40, type: "deadly" },
+
+        // coin
+        {
+          x: 2200,
+          y: 120,
+          w: 20,
+          h: 20,
+          type: "coin",
+          collected: false
+        },
+
+        // ship portal
+        {
+          x: 2450,
+          y: 170,
+          w: 30,
+          h: 120,
+          type: "shipPortal"
+        },
+
+        /* ─────────────────────────────
+           SHIP SECTION
+        ───────────────────────────── */
+
+        // tunnel walls
+        { x: 2700, y: 0, w: 60, h: 140, type: "deadly" },
+        { x: 2700, y: 240, w: 60, h: 80, type: "deadly" },
+
+        { x: 2900, y: 100, w: 60, h: 220, type: "deadly" },
+        { x: 2900, y: 0, w: 60, h: 50, type: "deadly" },
+
+        { x: 3100, y: 0, w: 60, h: 160, type: "deadly" },
+        { x: 3100, y: 260, w: 60, h: 60, type: "deadly" },
+
+        { x: 3300, y: 120, w: 60, h: 200, type: "deadly" },
+        { x: 3300, y: 0, w: 60, h: 60, type: "deadly" },
+
+        // ship coin
+        {
+          x: 3500,
+          y: 160,
+          w: 20,
+          h: 20,
+          type: "coin",
+          collected: false
+        },
+
+        // back to cube portal
+        {
+          x: 3800,
+          y: 170,
+          w: 30,
+          h: 120,
+          type: "cubePortal"
+        },
+
+        // ending cube gameplay
+        { x: 4050, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 4150, y: 230, w: 120, h: 20, type: "safe" },
+        { x: 4350, y: 260, w: 25, h: 40, type: "deadly" },
+
+        // finish
+        {
+          x: 4700,
+          y: 160,
+          w: 30,
+          h: 140,
+          type: "finish"
+        }
+
+      ],
+
+      /* ─────────────────────────────
+         LEVEL 2 — HARD MODE
+      ───────────────────────────── */
+
+      level2: [
+
+        // fast spikes
+        { x: 600, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 670, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 740, y: 260, w: 25, h: 40, type: "deadly" },
+
+        // tiny platforms
+        { x: 920, y: 220, w: 70, h: 20, type: "safe" },
+        { x: 1080, y: 180, w: 70, h: 20, type: "safe" },
+        { x: 1240, y: 140, w: 70, h: 20, type: "safe" },
+
+        // jump pads
+        { x: 1500, y: 275, w: 50, h: 8, type: "jumpPad" },
+        { x: 1750, y: 275, w: 50, h: 8, type: "jumpPad" },
+
+        // ship portal
+        {
+          x: 2100,
+          y: 170,
+          w: 30,
+          h: 120,
+          type: "shipPortal"
+        },
+
+        // difficult ship corridor
+        { x: 2350, y: 0, w: 70, h: 200, type: "deadly" },
+        { x: 2350, y: 280, w: 70, h: 40, type: "deadly" },
+
+        { x: 2550, y: 120, w: 70, h: 200, type: "deadly" },
+        { x: 2550, y: 0, w: 70, h: 40, type: "deadly" },
+
+        { x: 2750, y: 0, w: 70, h: 180, type: "deadly" },
+        { x: 2750, y: 260, w: 70, h: 60, type: "deadly" },
+
+        // return to cube
+        {
+          x: 3100,
+          y: 170,
+          w: 30,
+          h: 120,
+          type: "cubePortal"
+        },
+
+        // finale
+        { x: 3350, y: 260, w: 25, h: 40, type: "deadly" },
+        { x: 3480, y: 230, w: 100, h: 20, type: "safe" },
+        { x: 3650, y: 260, w: 25, h: 40, type: "deadly" },
+
+        {
+          x: 4000,
+          y: 150,
+          w: 30,
+          h: 150,
+          type: "finish"
+        }
+
+      ]
+
+    };
+
+    let obstacles = [];
+
+    /* ─────────────────────────────
+       COLLISION
+    ───────────────────────────── */
+
+    function collision(a, b) {
+
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+
+    }
+
+    /* ─────────────────────────────
+       RESET LEVEL
+    ───────────────────────────── */
+
+    function resetLevel() {
+
+      cancelAnimationFrame(animationId);
+
+      obstacles = levels[mode].map(o => ({ ...o }));
+
+      player.x = 120;
+      player.y = 260;
+      player.velY = 0;
+      player.jumping = false;
+      player.mode = "cube";
+
+      setScore(0);
+      setStatus("");
+
+      running = true;
+
+      loop();
+
+    }
+
+    /* ─────────────────────────────
+       JUMP / SHIP CONTROLS
+    ───────────────────────────── */
+
+    function jump() {
+
+      if (!running) return;
+
+      // cube jump
+      if (player.mode === "cube") {
+
+        if (!player.jumping) {
+
+          player.velY = jumpPower;
+          player.jumping = true;
+
+        }
+
+      }
+
+      // ship fly
+      else {
+
+        player.velY -= 1.4;
+
+      }
+
+    }
+
+    /* ─────────────────────────────
+       MAIN LOOP
+    ───────────────────────────── */
+
+    function loop() {
+
+      if (!running) return;
+
+      // background
+      ctx.fillStyle = "#111";
+      ctx.fillRect(0, 0, 900, 320);
+
+      // ground
+      ctx.fillStyle = "#333";
+      ctx.fillRect(0, 280, 900, 40);
+
+      /* ─────────────────────────────
+         PLAYER PHYSICS
+      ───────────────────────────── */
+
+      if (player.mode === "cube") {
+
+        player.velY += gravity;
+
+      } else {
+
+        // ship gravity weaker
+        player.velY += 0.25;
+
+      }
+
+      player.y += player.velY;
+
+      // floor collision (cube only)
+      if (player.mode === "cube") {
+
+        if (player.y >= 256) {
+
+          player.y = 256;
+          player.velY = 0;
+          player.jumping = false;
+
+        }
+
+      }
+
+      // ceiling collision for ship
+      if (player.y < 0) {
+
+        player.y = 0;
+        player.velY = 0;
+
+      }
+
+      // bottom collision in ship mode
+      if (player.mode === "ship" && player.y > 290) {
+
+        running = false;
+        setStatus("Ship Crashed!");
+
+      }
+
+      /* ─────────────────────────────
+         DRAW PLAYER
+      ───────────────────────────── */
+
+      if (player.mode === "cube") {
+
+        ctx.fillStyle = "#00ff88";
+        ctx.fillRect(player.x, player.y, player.w, player.h);
+
+      } else {
+
+        // triangle ship
+        ctx.fillStyle = "#00ffff";
+
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y + 12);
+        ctx.lineTo(player.x + 24, player.y);
+        ctx.lineTo(player.x + 24, player.y + 24);
+        ctx.closePath();
+        ctx.fill();
+
+      }
+
+      /* ─────────────────────────────
+         OBJECTS
+      ───────────────────────────── */
+
+      for (let o of obstacles) {
+
+        o.x -= 4;
+
+        // colors
+        if (o.type === "deadly") ctx.fillStyle = "#ff4444";
+        if (o.type === "safe") ctx.fillStyle = "#4488ff";
+        if (o.type === "jumpPad") ctx.fillStyle = "#ffee00";
+        if (o.type === "coin") ctx.fillStyle = "#ffd700";
+        if (o.type === "finish") ctx.fillStyle = "#00ff88";
+        if (o.type === "shipPortal") ctx.fillStyle = "#ff00ff";
+        if (o.type === "cubePortal") ctx.fillStyle = "#00aaff";
+
+        // draw object
+        if (!(o.type === "coin" && o.collected)) {
+
+          ctx.fillRect(o.x, o.y, o.w, o.h);
+
+        }
+
+        /* ─────────────────────────────
+           DEADLY OBJECTS
+        ───────────────────────────── */
+
+        if (o.type === "deadly") {
+
+          if (collision(player, o)) {
+
+            running = false;
+            setStatus("Game Over");
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           SAFE PLATFORMS
+        ───────────────────────────── */
+
+        if (o.type === "safe" && player.mode === "cube") {
+
+          const touchingTop =
+            player.y + player.h <= o.y + 10 &&
+            player.y + player.h + player.velY >= o.y &&
+            player.x + player.w > o.x &&
+            player.x < o.x + o.w;
+
+          if (touchingTop) {
+
+            player.y = o.y - player.h;
+            player.velY = 0;
+            player.jumping = false;
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           JUMP PAD
+        ───────────────────────────── */
+
+        if (o.type === "jumpPad") {
+
+          if (collision(player, o)) {
+
+            player.velY = -16;
+            player.jumping = true;
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           COINS
+        ───────────────────────────── */
+
+        if (o.type === "coin" && !o.collected) {
+
+          if (collision(player, o)) {
+
+            o.collected = true;
+            setScore(s => s + 10);
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           SHIP PORTAL
+        ───────────────────────────── */
+
+        if (o.type === "shipPortal") {
+
+          if (collision(player, o)) {
+
+            player.mode = "ship";
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           CUBE PORTAL
+        ───────────────────────────── */
+
+        if (o.type === "cubePortal") {
+
+          if (collision(player, o)) {
+
+            player.mode = "cube";
+
+          }
+
+        }
+
+        /* ─────────────────────────────
+           FINISH
+        ───────────────────────────── */
+
+        if (o.type === "finish") {
+
+          if (collision(player, o)) {
+
+            running = false;
+            setStatus("LEVEL COMPLETE!");
+
+          }
+
+        }
+
+      }
+
+      animationId = requestAnimationFrame(loop);
+
+    }
+
+    /* ─────────────────────────────
+       CONTROLS
+    ───────────────────────────── */
+
+    function handleKey(e) {
+
+      if (e.code === "Space") jump();
+
+      if (e.code === "KeyR") resetLevel();
+
+      if (e.code === "Escape") {
+
+        running = false;
+        setMode("menu");
+
+      }
+
+    }
+
+    window.addEventListener("keydown", handleKey);
+
+    resetLevel();
+
+    return () => {
+
+      running = false;
+
+      cancelAnimationFrame(animationId);
+
+      window.removeEventListener("keydown", handleKey);
+
+    };
+
+  }, [mode]);
+
+  /* ─────────────────────────────
+     MENU
+  ───────────────────────────── */
+
+  if (mode === "menu") {
+
+    return (
+
+      <div style={{
+        color: "#fff",
+        fontFamily: "monospace",
+        padding: "20px"
+      }}>
+
+        <h2>Geometry Dash</h2>
+
+        <p>Select a level:</p>
+
+        <button onClick={() => setMode("level1")}>
+          ▶ Stereo Madness Style
+        </button>
+
+        <br /><br />
+
+        <button onClick={() => setMode("level2")}>
+          🔥 Hard Mode
+        </button>
+
+        <p style={{
+          opacity: 0.7,
+          marginTop: "15px"
+        }}>
+          Space = Jump / Fly | R = Restart | ESC = Menu
+        </p>
+
+      </div>
+
+    );
+
+  }
+
+  /* ─────────────────────────────
+     GAME SCREEN
+  ───────────────────────────── */
+
+  return (
+
+    <div style={{
+      color: "#fff",
+      fontFamily: "monospace"
+    }}>
+
+      <p>
+        Score: {score} | Level: {mode}
+      </p>
+
+      <p style={{
+        color:
+          status === "LEVEL COMPLETE!"
+            ? "#00ff88"
+            : "#ff4444"
+      }}>
+        {status}
+      </p>
+
+      <canvas
+        ref={canvasRef}
+        style={{
+          border: "1px solid #444",
+          background: "#000"
+        }}
+      />
+
+    </div>
+
+  );
+
+}
+
+function Game2048() {
+
+  /* ─────────────────────────────
+     🧠 STATE
+  ───────────────────────────── */
+
+  const SIZE = 4;
+
+  const [board, setBoard] = useState([]);
+  const [score, setScore] = useState(0);
+  const [gameOver, setGameOver] = useState(false);
+
+  /* ─────────────────────────────
+     🎲 EMPTY BOARD
+  ───────────────────────────── */
+
+  const createEmptyBoard = () => {
+    return Array(SIZE)
+      .fill(null)
+      .map(() => Array(SIZE).fill(0));
+  };
+
+  /* ─────────────────────────────
+     🎲 RANDOM TILE
+  ───────────────────────────── */
+
+  const addRandomTile = (grid) => {
+
+    const empty = [];
+
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+
+        if (grid[r][c] === 0) {
+          empty.push([r, c]);
+        }
+      }
+    }
+
+    if (!empty.length) return grid;
+
+    const [r, c] =
+      empty[Math.floor(Math.random() * empty.length)];
+
+    grid[r][c] =
+      Math.random() < 0.9 ? 2 : 4;
+
+    return grid;
+  };
+
+  /* ─────────────────────────────
+     🚀 START GAME
+  ───────────────────────────── */
+
+  const startGame = () => {
+
+    let fresh = createEmptyBoard();
+
+    fresh = addRandomTile(fresh);
+    fresh = addRandomTile(fresh);
+
+    setBoard(fresh);
+    setScore(0);
+    setGameOver(false);
+  };
+
+  /* ─────────────────────────────
+     🔄 HELPERS
+     NEW
+  ───────────────────────────── */
+
+  const clone = (grid) =>
+    grid.map(row => [...row]);
+
+  const reverse = (grid) =>
+    grid.map(row => [...row].reverse());
+
+  const transpose = (grid) =>
+    grid[0].map((_, i) =>
+      grid.map(row => row[i])
+    );
+
+  /* ─────────────────────────────
+     🧩 SLIDE ROW
+     UPDATED
+  ───────────────────────────── */
+
+  const slide = (row) => {
+
+    let arr =
+      row.filter(v => v !== 0);
+
+    let gained = 0;
+
+    for (let i = 0; i < arr.length - 1; i++) {
+
+      if (arr[i] === arr[i + 1]) {
+
+        arr[i] *= 2;
+
+        gained += arr[i];
+
+        arr[i + 1] = 0;
+      }
+    }
+
+    arr = arr.filter(v => v !== 0);
+
+    while (arr.length < SIZE) {
+      arr.push(0);
+    }
+
+    return {
+      row: arr,
+      score: gained
+    };
+  };
+
+  /* ─────────────────────────────
+     ❌ GAME OVER CHECK
+     NEW
+  ───────────────────────────── */
+
+  const canMove = (grid) => {
+
+    // empty cell exists
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+
+        if (grid[r][c] === 0) {
+          return true;
+        }
+      }
+    }
+
+    // horizontal merges
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE - 1; c++) {
+
+        if (grid[r][c] === grid[r][c + 1]) {
+          return true;
+        }
+      }
+    }
+
+    // vertical merges
+    for (let r = 0; r < SIZE - 1; r++) {
+      for (let c = 0; c < SIZE; c++) {
+
+        if (grid[r][c] === grid[r + 1][c]) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  /* ─────────────────────────────
+     🎮 MOVE ENGINE
+     FULLY REWRITTEN
+  ───────────────────────────── */
+
+  const move = (dir) => {
+
+    if (gameOver) return;
+
+    let working = clone(board);
+
+    /*
+      TRANSFORM BOARD
+      so every move behaves like LEFT
+    */
+
+    if (dir === "right") {
+      working = reverse(working);
+    }
+
+    else if (dir === "up") {
+      working = transpose(working);
+    }
+
+    else if (dir === "down") {
+      working = transpose(working);
+      working = reverse(working);
+    }
+
+    let changed = false;
+    let gainedScore = 0;
+
+    working = working.map(row => {
+
+      const original =
+        JSON.stringify(row);
+
+      const result = slide(row);
+
+      if (
+        JSON.stringify(result.row)
+        !== original
+      ) {
+        changed = true;
+      }
+
+      gainedScore += result.score;
+
+      return result.row;
+    });
+
+    /*
+      RESTORE BOARD
+    */
+
+    if (dir === "right") {
+      working = reverse(working);
+    }
+
+    else if (dir === "up") {
+      working = transpose(working);
+    }
+
+    else if (dir === "down") {
+      working = reverse(working);
+      working = transpose(working);
+    }
+
+    /*
+      ONLY UPDATE IF BOARD CHANGED
+    */
+
+    if (changed) {
+
+      working =
+        addRandomTile(clone(working));
+
+      setBoard(working);
+
+      setScore(prev =>
+        prev + gainedScore
+      );
+
+      if (!canMove(working)) {
+        setGameOver(true);
+      }
+    }
+  };
+
+  /* ─────────────────────────────
+     🎹 KEYBOARD INPUT
+     UPDATED
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    const handleKey = (e) => {
+
+      if (e.key === "ArrowLeft") {
+        move("left");
+      }
+
+      else if (e.key === "ArrowRight") {
+        move("right");
+      }
+
+      else if (e.key === "ArrowUp") {
+        move("up");
+      }
+
+      else if (e.key === "ArrowDown") {
+        move("down");
+      }
+    };
+
+    window.addEventListener(
+      "keydown",
+      handleKey
+    );
+
+    return () =>
+      window.removeEventListener(
+        "keydown",
+        handleKey
+      );
+
+  }, [board, gameOver]);
+
+  /* ─────────────────────────────
+     🚀 INITIALIZE
+  ───────────────────────────── */
+
+  useEffect(() => {
+    startGame();
+  }, []);
+
+  /* ─────────────────────────────
+     🎨 TILE COLORS
+  ───────────────────────────── */
+
+  const tileColors = {
+    0: "#111827",
+    2: "#1e293b",
+    4: "#334155",
+    8: "#2563eb",
+    16: "#7c3aed",
+    32: "#9333ea",
+    64: "#c026d3",
+    128: "#db2777",
+    256: "#dc2626",
+    512: "#ea580c",
+    1024: "#ca8a04",
+    2048: "#16a34a",
+    // --- The Beyond 2048 Extension ---
+    4096: "#0d9488",   // Tailwind Teal 600
+    8192: "#06b6d4",   // Tailwind Cyan 500
+    16384: "#4f46e5",  // Tailwind Indigo 600
+    32768: "#e11d48",  // Tailwind Rose 600
+    65536: "#f8fafc",  // Tailwind Slate 50 (Platinum)
+    131072: "#030712"  // Tailwind Gray 950 (Obsidian Singularity)
+  };
+
+  /* ─────────────────────────────
+     🎨 UI
+  ───────────────────────────── */
+
+  return (
+
+    <div
+      style={{
+        padding: 20,
+        color: "white",
+        background: "#080c12",
+        minHeight: "100%"
+      }}
+    >
+
+      {/* HEADER */}
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 20
+        }}
+      >
+
+        <h2 style={{ margin: 0 }}>
+          2048.os
+        </h2>
+
+        <div style={{
+          display: "flex",
+          gap: 10,
+          alignItems: "center"
+        }}>
+
+          <div
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              background:
+                "rgba(255,255,255,0.05)",
+              border:
+                "1px solid rgba(255,255,255,0.08)"
+            }}
+          >
+            Score: {score}
+          </div>
+
+          {/* NEW RESTART BUTTON */}
+
+          <button
+            onClick={startGame}
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "none",
+              cursor: "pointer",
+              background: "#2563eb",
+              color: "white",
+              fontWeight: "bold"
+            }}
+          >
+            Restart
+          </button>
+
+        </div>
+
+      </div>
+
+      {/* BOARD */}
+
+      <div
+        style={{
+          width: 320,
+          height: 320,
+
+          display: "grid",
+
+          gridTemplateColumns:
+            `repeat(${SIZE}, 1fr)`,
+
+          gap: 8,
+
+          padding: 8,
+          borderRadius: 16,
+
+          background:
+            "rgba(255,255,255,0.05)",
+
+          border:
+            "1px solid rgba(255,255,255,0.08)"
+        }}
+      >
+
+        {board.flat().map((tile, i) => (
+
+          <div
+            key={i}
+
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+
+              borderRadius: 10,
+
+              fontSize:
+                tile >= 128 ? 24 : 28,
+
+              fontWeight: "bold",
+
+              background:
+                tileColors[tile]
+                || "#22c55e",
+
+              transition: "0.12s ease",
+
+              userSelect: "none"
+            }}
+          >
+
+            {tile || ""}
+
+          </div>
+
+        ))}
+
+      </div>
+
+      {/* FOOTER */}
+
+      <div
+        style={{
+          marginTop: 18,
+          opacity: 0.7,
+          fontSize: 13
+        }}
+      >
+        Use arrow keys to move
+      </div>
+
+      {/* GAME OVER */}
+
+      {gameOver && (
+
+        <div
+          style={{
+            marginTop: 20,
+            color: "#ff6b6b",
+            fontWeight: "bold"
+          }}
+        >
+          Game Over
+        </div>
+
+      )}
+
+    </div>
+  );
+}
+
+/* ─── FLAPPY.OS ─── */
+function FlappyBird() {
+
+  /* ─────────────────────────────
+     🧠 GAME CONSTANTS
+  ───────────────────────────── */
+
+  const WIDTH = 400;
+  const HEIGHT = 600;
+
+  const GRAVITY = 0.35;
+  const JUMP = -7;
+
+  const PIPE_WIDTH = 70;
+  const PIPE_GAP = 170;
+  const PIPE_SPEED = 2.5;
+
+  /* ─────────────────────────────
+     🧠 STATE
+  ───────────────────────────── */
+
+  const [birdY, setBirdY] = useState(250);
+  const [velocity, setVelocity] = useState(0);
+
+  const [pipes, setPipes] = useState([]);
+
+  const [score, setScore] = useState(0);
+
+  const [started, setStarted] = useState(false);
+  const [gameOver, setGameOver] = useState(false);
+
+  /* ─────────────────────────────
+     🐤 RESET GAME
+  ───────────────────────────── */
+
+  const resetGame = () => {
+
+    setBirdY(250);
+    setVelocity(0);
+
+    setScore(0);
+
+    setStarted(false);
+    setGameOver(false);
+
+    setPipes([
+      createPipe(500),
+      createPipe(750)
+    ]);
+  };
+
+  /* ─────────────────────────────
+     🧱 CREATE PIPE
+  ───────────────────────────── */
+
+  const createPipe = (x) => {
+
+    const topHeight =
+      80 + Math.random() * 250;
+
+    return {
+      x,
+      topHeight,
+      passed: false
+    };
+  };
+
+  /* ─────────────────────────────
+     🚀 START
+  ───────────────────────────── */
+
+  useEffect(() => {
+    resetGame();
+  }, []);
+
+  /* ─────────────────────────────
+     🐤 FLAP
+  ───────────────────────────── */
+
+  const flap = () => {
+
+    if (gameOver) {
+      resetGame();
+      return;
+    }
+
+    if (!started) {
+      setStarted(true);
+    }
+
+    setVelocity(JUMP);
+  };
+
+  /* ─────────────────────────────
+     🎹 CONTROLS
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    const handleKey = (e) => {
+
+      if (e.code === "Space") {
+        flap();
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+
+    return () =>
+      window.removeEventListener("keydown", handleKey);
+
+  });
+
+  /* ─────────────────────────────
+     🎮 MAIN GAME LOOP
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    if (!started || gameOver) return;
+
+    const loop = setInterval(() => {
+
+      /* 🐤 PHYSICS */
+
+      setVelocity(v => v + GRAVITY);
+
+      setBirdY(y => y + velocity);
+
+      /* 🧱 MOVE PIPES */
+
+      setPipes(prev => {
+
+        let updated = prev.map(pipe => {
+
+          const nextX = pipe.x - PIPE_SPEED;
+
+          /* SCORE */
+
+          if (
+            !pipe.passed &&
+            nextX + PIPE_WIDTH < 80
+          ) {
+
+            pipe.passed = true;
+
+            setScore(s => s + 1);
+          }
+
+          return {
+            ...pipe,
+            x: nextX
+          };
+        });
+
+        /* ♻ RECYCLE PIPES */
+
+        updated = updated.map(pipe => {
+
+          if (pipe.x < -PIPE_WIDTH) {
+
+            const furthest =
+              Math.max(...updated.map(p => p.x));
+
+            return createPipe(furthest + 250);
+          }
+
+          return pipe;
+        });
+
+        return updated;
+      });
+
+    }, 1000 / 60);
+
+    return () => clearInterval(loop);
+
+  }, [started, gameOver, velocity]);
+
+  /* ─────────────────────────────
+     💥 COLLISION DETECTION
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    // floor / ceiling
+    if (birdY < 0 || birdY > HEIGHT - 40) {
+      setGameOver(true);
+    }
+
+    // pipes
+    pipes.forEach(pipe => {
+
+      const birdLeft = 80;
+      const birdRight = 120;
+
+      const pipeLeft = pipe.x;
+      const pipeRight = pipe.x + PIPE_WIDTH;
+
+      const hitPipe =
+        birdRight > pipeLeft &&
+        birdLeft < pipeRight;
+
+      const hitTop =
+        birdY < pipe.topHeight;
+
+      const hitBottom =
+        birdY > pipe.topHeight + PIPE_GAP;
+
+      if (
+        hitPipe &&
+        (hitTop || hitBottom)
+      ) {
+        setGameOver(true);
+      }
+
+    });
+
+  }, [birdY, pipes]);
+
+  /* ─────────────────────────────
+     🖥 RENDER
+  ───────────────────────────── */
+
+  return (
+
+    <div
+      onClick={flap}
+
+      style={{
+        width: WIDTH,
+        height: HEIGHT,
+
+        position: "relative",
+        overflow: "hidden",
+
+        background:
+          "linear-gradient(#38bdf8, #0ea5e9)",
+
+        borderRadius: 16,
+
+        userSelect: "none",
+        cursor: "pointer"
+      }}
+    >
+
+      {/* SCORE */}
+      <div
+        style={{
+          position: "absolute",
+          top: 20,
+          left: 20,
+
+          color: "white",
+          fontSize: 32,
+          fontWeight: "bold",
+
+          zIndex: 10
+        }}
+      >
+        {score}
+      </div>
+
+      {/* START MESSAGE */}
+      {!started && !gameOver && (
+
+        <div
+          style={{
+            position: "absolute",
+            width: "100%",
+            top: 120,
+
+            textAlign: "center",
+
+            color: "white",
+            fontSize: 28,
+            fontWeight: "bold",
+
+            zIndex: 10
+          }}
+        >
+          Click or Press Space
+        </div>
+
+      )}
+
+      {/* GAME OVER */}
+      {gameOver && (
+
+        <div
+          style={{
+            position: "absolute",
+            width: "100%",
+            top: 120,
+
+            textAlign: "center",
+
+            color: "white",
+            fontSize: 32,
+            fontWeight: "bold",
+
+            zIndex: 10
+          }}
+        >
+          Game Over
+          <div
+            style={{
+              fontSize: 18,
+              marginTop: 10
+            }}
+          >
+            Click to Restart
+          </div>
+        </div>
+
+      )}
+
+      {/* PIPES */}
+      {pipes.map((pipe, i) => (
+
+        <React.Fragment key={i}>
+
+          {/* TOP PIPE */}
+          <div
+            style={{
+              position: "absolute",
+
+              left: pipe.x,
+              top: 0,
+
+              width: PIPE_WIDTH,
+              height: pipe.topHeight,
+
+              background: "#22c55e",
+              border: "3px solid #15803d"
+            }}
+          />
+
+          {/* BOTTOM PIPE */}
+          <div
+            style={{
+              position: "absolute",
+
+              left: pipe.x,
+              top: pipe.topHeight + PIPE_GAP,
+
+              width: PIPE_WIDTH,
+              height:
+                HEIGHT -
+                pipe.topHeight -
+                PIPE_GAP,
+
+              background: "#22c55e",
+              border: "3px solid #15803d"
+            }}
+          />
+
+        </React.Fragment>
+
+      ))}
+
+      {/* BIRD */}
+      <div
+        style={{
+          position: "absolute",
+
+          left: 80,
+          top: birdY,
+
+          width: 40,
+          height: 40,
+
+          borderRadius: "50%",
+
+          background: "#facc15",
+
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+
+          fontSize: 24,
+
+          transform:
+            `rotate(${Math.min(velocity * 4, 45)}deg)`,
+
+          transition: "transform 0.05s linear"
+        }}
+      >
+        🐤
+      </div>
+
+      {/* FLOOR */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: 0,
+
+          width: "100%",
+          height: 40,
+
+          background: "#65a30d"
+        }}
+      />
+
+    </div>
+  );
+}
+
+/* ─── SNAKE.OS ─── */
+function SnakeGame() {
+
+  /* ─────────────────────────────
+     🧠 GAME CONSTANTS
+  ───────────────────────────── */
+
+  const GRID_SIZE = 20;
+  const CELL = 20;
+
+  const START_SNAKE = [
+    [10, 10],
+    [9, 10],
+    [8, 10]
+  ];
+
+  const START_FOOD = [15, 10];
+
+  /* ─────────────────────────────
+     🧠 STATE
+  ───────────────────────────── */
+
+  const [snake, setSnake] = useState(START_SNAKE);
+
+  const [food, setFood] = useState(START_FOOD);
+
+  const [dir, setDir] = useState([1, 0]);
+  // [x, y]
+
+  const [running, setRunning] = useState(false);
+
+  const [gameOver, setGameOver] = useState(false);
+
+  const [score, setScore] = useState(0);
+
+  /* ─────────────────────────────
+     🍎 RANDOM FOOD
+  ───────────────────────────── */
+
+  const randomFood = (snakeBody) => {
+
+    while (true) {
+
+      const x =
+        Math.floor(Math.random() * GRID_SIZE);
+
+      const y =
+        Math.floor(Math.random() * GRID_SIZE);
+
+      const onSnake =
+        snakeBody.some(
+          ([sx, sy]) => sx === x && sy === y
+        );
+
+      if (!onSnake) {
+        return [x, y];
+      }
+    }
+  };
+
+  /* ─────────────────────────────
+     🚀 RESET GAME
+  ───────────────────────────── */
+
+  const resetGame = () => {
+
+    setSnake(START_SNAKE);
+
+    setFood(randomFood(START_SNAKE));
+
+    setDir([1, 0]);
+
+    setRunning(false);
+    setGameOver(false);
+
+    setScore(0);
+  };
+
+  /* ─────────────────────────────
+     🎮 INITIALIZE
+  ───────────────────────────── */
+
+  useEffect(() => {
+    resetGame();
+  }, []);
+
+  /* ─────────────────────────────
+     🎹 KEYBOARD INPUT
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    const handleKey = (e) => {
+
+      // start game
+      if (!running) {
+        setRunning(true);
+      }
+
+      // prevent reverse movement
+      if (e.key === "ArrowUp" && dir[1] !== 1) {
+        setDir([0, -1]);
+      }
+
+      if (e.key === "ArrowDown" && dir[1] !== -1) {
+        setDir([0, 1]);
+      }
+
+      if (e.key === "ArrowLeft" && dir[0] !== 1) {
+        setDir([-1, 0]);
+      }
+
+      if (e.key === "ArrowRight" && dir[0] !== -1) {
+        setDir([1, 0]);
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+
+    return () =>
+      window.removeEventListener("keydown", handleKey);
+
+  }, [dir, running]);
+
+  /* ─────────────────────────────
+     🐍 MAIN GAME LOOP
+  ───────────────────────────── */
+
+  useEffect(() => {
+
+    if (!running || gameOver) return;
+
+    const loop = setInterval(() => {
+
+      setSnake(prev => {
+
+        const head = prev[0];
+
+        const newHead = [
+          head[0] + dir[0],
+          head[1] + dir[1]
+        ];
+
+        /* 💥 WALL COLLISION */
+
+        if (
+          newHead[0] < 0 ||
+          newHead[1] < 0 ||
+          newHead[0] >= GRID_SIZE ||
+          newHead[1] >= GRID_SIZE
+        ) {
+
+          setGameOver(true);
+          setRunning(false);
+
+          return prev;
+        }
+
+        /* 💥 SELF COLLISION */
+
+        const hitSelf =
+          prev.some(
+            ([x, y]) =>
+              x === newHead[0] &&
+              y === newHead[1]
+          );
+
+        if (hitSelf) {
+
+          setGameOver(true);
+          setRunning(false);
+
+          return prev;
+        }
+
+        /* 🐍 MOVE */
+
+        const nextSnake = [
+          newHead,
+          ...prev
+        ];
+
+        /* 🍎 FOOD */
+
+        if (
+          newHead[0] === food[0] &&
+          newHead[1] === food[1]
+        ) {
+
+          setScore(s => s + 1);
+
+          setFood(randomFood(nextSnake));
+
+          // grow snake
+          return nextSnake;
+        }
+
+        // normal movement
+        nextSnake.pop();
+
+        return nextSnake;
+
+      });
+
+    }, 100);
+
+    return () => clearInterval(loop);
+
+  }, [dir, running, gameOver, food]);
+
+  /* ─────────────────────────────
+     🎨 RENDER
+  ───────────────────────────── */
+
+  return (
+
+    <div
+      style={{
+        padding: 20,
+        color: "white",
+        background: "#080c12",
+        minHeight: "100%"
+      }}
+    >
+
+      {/* HEADER */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 20
+        }}
+      >
+
+        <h2 style={{ margin: 0 }}>
+          Snake.os
+        </h2>
+
+        <div
+          style={{
+            padding: "8px 12px",
+            borderRadius: 10,
+
+            background:
+              "rgba(255,255,255,0.05)",
+
+            border:
+              "1px solid rgba(255,255,255,0.08)"
+          }}
+        >
+          Score: {score}
+        </div>
+
+      </div>
+
+      {/* GAME BOARD */}
+      <div
+        style={{
+          position: "relative",
+
+          width: GRID_SIZE * CELL,
+          height: GRID_SIZE * CELL,
+
+          background: "#111827",
+
+          borderRadius: 16,
+
+          overflow: "hidden",
+
+          border:
+            "1px solid rgba(255,255,255,0.08)"
+        }}
+      >
+
+        {/* GRID */}
+        {Array(GRID_SIZE * GRID_SIZE)
+          .fill()
+          .map((_, i) => (
+
+            <div
+              key={i}
+
+              style={{
+                position: "absolute",
+
+                left:
+                  (i % GRID_SIZE) * CELL,
+
+                top:
+                  Math.floor(i / GRID_SIZE) * CELL,
+
+                width: CELL,
+                height: CELL,
+
+                border:
+                  "1px solid rgba(255,255,255,0.03)"
+              }}
+            />
+
+        ))}
+
+        {/* FOOD */}
+        <div
+          style={{
+            position: "absolute",
+
+            left: food[0] * CELL,
+            top: food[1] * CELL,
+
+            width: CELL,
+            height: CELL,
+
+            background: "#ef4444",
+
+            borderRadius: 6
+          }}
+        />
+
+        {/* SNAKE */}
+        {snake.map(([x, y], i) => (
+
+          <div
+            key={i}
+
+            style={{
+              position: "absolute",
+
+              left: x * CELL,
+              top: y * CELL,
+
+              width: CELL,
+              height: CELL,
+
+              background:
+                i === 0
+                  ? "#22c55e"
+                  : "#16a34a",
+
+              borderRadius: 6,
+
+              transition: "0.05s linear"
+            }}
+          />
+
+        ))}
+
+        {/* START MESSAGE */}
+        {!running && !gameOver && (
+
+          <div
+            style={{
+              position: "absolute",
+
+              width: "100%",
+              top: "45%",
+
+              textAlign: "center",
+
+              color: "white",
+              fontSize: 24,
+              fontWeight: "bold"
+            }}
+          >
+            Press Arrow Keys
+          </div>
+
+        )}
+
+        {/* GAME OVER */}
+        {gameOver && (
+
+          <div
+            style={{
+              position: "absolute",
+
+              width: "100%",
+              top: "40%",
+
+              textAlign: "center",
+
+              color: "white",
+              fontSize: 28,
+              fontWeight: "bold"
+            }}
+          >
+            Game Over
+
+            <div
+              style={{
+                marginTop: 10,
+                fontSize: 16
+              }}
+            >
+              Score: {score}
+            </div>
+
+            <button
+              onClick={resetGame}
+
+              style={{
+                marginTop: 16,
+
+                padding: "10px 16px",
+
+                borderRadius: 10,
+
+                border: "none",
+
+                background: "#22c55e",
+                color: "white",
+
+                cursor: "pointer"
+              }}
+            >
+              Restart
+            </button>
+
+          </div>
+
+        )}
+
+      </div>
+
+      {/* FOOTER */}
+      <div
+        style={{
+          marginTop: 16,
+          opacity: 0.7,
+          fontSize: 13
+        }}
+      >
+        Use arrow keys to move
+      </div>
+
+    </div>
+  );
+}
+    
 function requireDevMode() {
   if (!DevMode.isEnabled()) {
     return false;
@@ -1811,24 +3945,35 @@ function DdgSearch(){
 }
 
 function Settings() {
+
   const [theme, setTheme] = useState(
     localStorage.getItem("theme") || "dark"
   );
 
   const [dev, setDev] = useState(DevMode.isEnabled());
 
+  /* ─────────────────────────────
+     THEME TOGGLE
+  ───────────────────────────── */
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
+
     setTheme(next);
     localStorage.setItem("theme", next);
     document.documentElement.setAttribute("data-theme", next);
   };
 
+  /* ─────────────────────────────
+     DEV MODE TOGGLE
+  ───────────────────────────── */
   const toggleDev = () => {
     DevMode.toggle();
     setDev(DevMode.isEnabled());
   };
 
+  /* ─────────────────────────────
+     FULL RESET (DANGEROUS)
+  ───────────────────────────── */
   const clearOS = () => {
     const ok = confirm("Clear all BrowserOS data?");
     if (!ok) return;
@@ -1837,25 +3982,120 @@ function Settings() {
     location.reload();
   };
 
+  /* ─────────────────────────────
+     UI STYLES (MATCH YOUR OS FEEL)
+  ───────────────────────────── */
+
+  const wrapStyle = {
+    padding: 20,
+    color: "white",
+    minHeight: "100vh",
+    background: "#080c12",
+  };
+
+  const cardStyle = {
+    marginTop: 20,
+    padding: 16,
+    borderRadius: 12,
+
+    background: "rgba(255,255,255,0.03)",
+    border: "1px solid rgba(255,255,255,0.08)",
+
+    display: "flex",
+    flexDirection: "column",
+    gap: 12
+  };
+
+  const rowStyle = {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center"
+  };
+
+  const buttonStyle = {
+    padding: "12px 14px",
+    borderRadius: 10,
+
+    border: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(255,255,255,0.03)",
+
+    color: "white",
+    cursor: "pointer",
+
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+
+    transition: "0.15s ease",
+    fontSize: 14
+  };
+
+  const dangerStyle = {
+    ...buttonStyle,
+    color: "#ff4d4d",
+    border: "1px solid rgba(255, 0, 0, 0.25)"
+  };
+
+  /* ─────────────────────────────
+     RENDER
+  ───────────────────────────── */
+
   return (
-    <div style={{ padding: 20 }}>
-      <h2>Settings</h2>
+    <div style={wrapStyle}>
 
-      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+      {/* HEADER */}
+      <h2 style={{ margin: 0 }}>Settings</h2>
 
-        <button onClick={toggleTheme}>
-          Theme: {theme}
+      <div style={cardStyle}>
+
+        {/* THEME */}
+        <button
+          style={buttonStyle}
+          onClick={toggleTheme}
+          onMouseOver={e =>
+            e.currentTarget.style.background = "rgba(255,255,255,0.06)"
+          }
+          onMouseOut={e =>
+            e.currentTarget.style.background = "rgba(255,255,255,0.03)"
+          }
+        >
+          <span>Theme</span>
+          <span style={{ opacity: 0.7 }}>{theme}</span>
         </button>
 
-        <button onClick={toggleDev}>
-          Dev Mode: {dev ? "ON" : "OFF"}
+        {/* DEV MODE */}
+        <button
+          style={buttonStyle}
+          onClick={toggleDev}
+          onMouseOver={e =>
+            e.currentTarget.style.background = "rgba(255,255,255,0.06)"
+          }
+          onMouseOut={e =>
+            e.currentTarget.style.background = "rgba(255,255,255,0.03)"
+          }
+        >
+          <span>Dev Mode</span>
+          <span style={{ opacity: 0.7 }}>
+            {dev ? "ON" : "OFF"}
+          </span>
         </button>
 
-        <button onClick={clearOS} style={{ color: "red" }}>
+        {/* RESET */}
+        <button
+          style={dangerStyle}
+          onClick={clearOS}
+          onMouseOver={e =>
+            e.currentTarget.style.background = "rgba(255, 0, 0, 0.08)"
+          }
+          onMouseOut={e =>
+            e.currentTarget.style.background = "rgba(255,255,255,0.03)"
+          }
+        >
           Reset BrowserOS
         </button>
 
       </div>
+
     </div>
   );
 }
@@ -2472,6 +4712,674 @@ async function runOSCode(code){
 
 }
 
+/* ─────────────────────────────────────────────
+   🌐 WINTERPIXEL API SERVICE
+   Starter API layer for BrowserOS
+   File: api.js
+───────────────────────────────────────────── */
+
+/*
+  WHAT THIS DOES:
+  - Authenticates with Winterpixel API
+  - Caches token
+  - Fetches player profiles
+  - Provides reusable API functions
+  - Lets your apps call:
+      API.getPlayer("username")
+      API.getPlayer(uuid)
+
+  You can later connect this to:
+  - QuickApps
+  - Store
+  - Leaderboards
+  - Friends
+  - Match history
+*/
+
+/* ─────────────────────────────
+   CONFIG
+───────────────────────────── */
+
+const API = (() => {
+
+  const BASE_URL =
+    "https://dev-nakama.winterpixel.io/v2";
+
+  /*
+    IMPORTANT:
+    Move these to a backend later.
+    For now this is fine for learning.
+  */
+
+  const AUTH = {
+    email: "goldencrawler@gmail.com",
+    password: "goldencrawler"
+  };
+
+  /* ─────────────────────────────
+     TOKEN CACHE
+  ───────────────────────────── */
+
+  let token = null;
+
+  let expires = 0;
+
+  /* ─────────────────────────────
+     HELPERS
+  ───────────────────────────── */
+
+  const UUID_RE =
+    /^[a-f0-9-]{36}$/i;
+
+  function now() {
+    return Date.now();
+  }
+
+  /* ─────────────────────────────
+     AUTHENTICATE
+  ───────────────────────────── */
+
+  async function getToken() {
+
+    // reuse token if still valid
+    if (
+      token &&
+      now() < expires
+    ) {
+      return token;
+    }
+
+    const res = await fetch(
+
+      BASE_URL +
+      "/account/authenticate/email?create=false",
+
+      {
+        method: "POST",
+
+        headers: {
+          accept: "application/json",
+
+          authorization:
+            "Basic OTAyaXViZGFmOWgyZTlocXBldzBmYjlhZWIzOTo=",
+
+          "content-type":
+            "application/json"
+        },
+
+        body: JSON.stringify({
+          email: AUTH.email,
+          password: AUTH.password,
+
+          vars: {
+            client_version:
+              "9999999999"
+          }
+        })
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(
+        "Authentication failed"
+      );
+    }
+
+    const data =
+      await res.json();
+
+    token = data.token;
+
+    // valid for 55 minutes
+    expires =
+      now() + 55 * 60 * 1000;
+
+    return token;
+  }
+
+  /* ─────────────────────────────
+     FETCH PROFILE BY UUID
+  ───────────────────────────── */
+
+  async function fetchProfile(
+    userId
+  ) {
+
+    const t =
+      await getToken();
+
+    const res = await fetch(
+
+      BASE_URL +
+      "/rpc/rpc_get_users_with_profile",
+
+      {
+        method: "POST",
+
+        headers: {
+          accept:
+            "application/json",
+
+          authorization:
+            "Bearer " + t,
+
+          "content-type":
+            "application/json"
+        },
+
+        body: JSON.stringify(
+
+          JSON.stringify({
+            ids: [String(userId)]
+          })
+
+        )
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(
+        "Failed to fetch profile"
+      );
+    }
+
+    const data =
+      await res.json();
+
+    const inner =
+      JSON.parse(data.payload);
+
+    return inner[0];
+  }
+
+  /* ─────────────────────────────
+     SEARCH USERNAME
+  ───────────────────────────── */
+
+  /*
+    Starter version.
+
+    Later:
+    - connect Firebase
+    - use your own index
+    - add autocomplete
+  */
+
+  async function resolveInput(
+    input
+  ) {
+
+    // already UUID
+    if (UUID_RE.test(input)) {
+      return input;
+    }
+
+    /*
+      TEMPORARY:
+      Replace this later
+      with your username DB.
+    */
+
+    throw new Error(
+      "Username lookup not implemented yet"
+    );
+  }
+
+  /* ─────────────────────────────
+     PUBLIC FUNCTION
+  ───────────────────────────── */
+
+  async function getPlayer(
+    input
+  ) {
+
+    const id =
+      await resolveInput(input);
+
+    const profile =
+      await fetchProfile(id);
+
+    const stats =
+      profile.metadata?.stats || {};
+
+    /*
+      Return CLEAN DATA
+      for apps to use.
+    */
+
+    return {
+
+      id:
+        profile.id,
+
+      name:
+        profile.display_name,
+
+      online:
+        profile.online,
+
+      level:
+        profile.metadata?.progress?.level || 0,
+
+      friendCode:
+        profile.metadata?.friend_code,
+
+      stats,
+    };
+  }
+
+  /* ─────────────────────────────
+     RETURN API
+  ───────────────────────────── */
+
+  return {
+
+    getToken,
+
+    getPlayer,
+
+    fetchProfile
+
+  };
+
+})();
+
+function StatsApp() {
+
+  const { useState } = React;
+
+  const [player, setPlayer] =
+    useState(null);
+
+  const [search, setSearch] =
+    useState("");
+
+  async function load() {
+
+    const input = prompt(
+      "Enter player UUID:"
+    );
+
+    if (!input) return;
+
+    try {
+
+      const data =
+        await API.getPlayer(input);
+
+      console.log(data);
+
+      setPlayer(data);
+
+      // reset search on new load
+      setSearch("");
+
+    } catch (err) {
+
+      console.error(err);
+
+      alert(err.message);
+
+    }
+  }
+
+  function formatKey(key) {
+
+    return key
+
+      .replace(/_/g, " ")
+
+      .replace(/\b\w/g,
+        c => c.toUpperCase()
+      );
+  }
+
+  const filteredStats =
+    player
+
+      ? Object.entries(
+          player.stats
+        ).filter(
+
+          ([key]) =>
+
+            key
+              .toLowerCase()
+
+              .includes(
+                search.toLowerCase()
+              )
+
+        )
+
+      : [];
+
+  return (
+
+    <div
+      style={{
+
+        padding: "12px",
+
+        fontFamily:
+          "monospace",
+
+        height: "100%",
+
+        overflow: "auto",
+
+        background:
+          "#1a1a1a",
+
+        color: "#fff"
+      }}
+    >
+
+      {/* LOAD BUTTON */}
+
+      <button
+
+        onClick={load}
+
+        style={{
+
+          background:
+            "linear-gradient(to bottom, #3a3a3a, #1f1f1f)",
+
+          color: "#fff",
+
+          border:
+            "1px solid #555",
+
+          borderRadius: "8px",
+
+          padding:
+            "10px 16px",
+
+          fontSize: "14px",
+
+          fontWeight: "bold",
+
+          cursor: "pointer",
+
+          boxShadow:
+            "0 2px 6px rgba(0,0,0,0.4)",
+
+          transition:
+            "all 0.15s ease",
+
+          userSelect: "none",
+
+          marginBottom: "12px"
+        }}
+
+        onMouseEnter={(e) => {
+
+          e.target.style.background =
+            "linear-gradient(to bottom, #4a4a4a, #2b2b2b)";
+
+          e.target.style.border =
+            "1px solid #777";
+        }}
+
+        onMouseLeave={(e) => {
+
+          e.target.style.background =
+            "linear-gradient(to bottom, #3a3a3a, #1f1f1f)";
+
+          e.target.style.border =
+            "1px solid #555";
+        }}
+
+        onMouseDown={(e) => {
+
+          e.target.style.transform =
+            "scale(0.97)";
+        }}
+
+        onMouseUp={(e) => {
+
+          e.target.style.transform =
+            "scale(1)";
+        }}
+
+      >
+        Load Stats
+      </button>
+
+      {/* PLAYER DATA */}
+
+      {player && (
+
+        <div>
+
+          {/* SEARCH BAR */}
+
+          <input
+
+            type="text"
+
+            placeholder=
+              "Search stats..."
+
+            value={search}
+
+            onChange={(e) =>
+              setSearch(
+                e.target.value
+              )
+            }
+
+            style={{
+
+              width: "100%",
+
+              padding: "10px",
+
+              marginBottom:
+                "12px",
+
+              borderRadius:
+                "8px",
+
+              border:
+                "1px solid #444",
+
+              background:
+                "#111",
+
+              color: "#0f0",
+
+              outline: "none",
+
+              fontFamily:
+                "monospace",
+
+              boxSizing:
+                "border-box"
+            }}
+
+          />
+
+          {/* STATS PANEL */}
+
+          <div
+            style={{
+
+              background:
+                "#111",
+
+              color: "#0f0",
+
+              padding:
+                "12px",
+
+              borderRadius:
+                "8px",
+
+              border:
+                "1px solid #333",
+
+              maxHeight:
+                "500px",
+
+              overflowY:
+                "auto",
+
+              whiteSpace:
+                "pre-wrap",
+
+              boxShadow:
+                "0 0 10px rgba(0,255,0,0.08)"
+            }}
+          >
+
+            {/* PROFILE INFO */}
+
+            <h2
+              style={{
+                marginTop: 0
+              }}
+            >
+              {player.name}
+            </h2>
+
+            <p>
+              <b>ID:</b>
+              {" "}
+              {player.id}
+            </p>
+
+            <p>
+              <b>Level:</b>
+              {" "}
+              {player.level}
+            </p>
+
+            <p>
+              <b>Online:</b>
+              {" "}
+              {
+                player.online
+                  ? "Yes"
+                  : "No"
+              }
+            </p>
+
+            {
+
+              player.skin && (
+
+                <p>
+
+                  <b>Skin:</b>
+                  {" "}
+                  {player.skin}
+
+                </p>
+
+              )
+
+            }
+
+            {
+
+              player.trail && (
+
+                <p>
+
+                  <b>Trail:</b>
+                  {" "}
+                  {player.trail}
+
+                </p>
+
+              )
+
+            }
+
+            <hr
+              style={{
+                borderColor:
+                  "#333"
+              }}
+            />
+
+            {/* FILTERED STATS */}
+
+            {
+
+              filteredStats.length
+              === 0
+
+                ? (
+
+                  <div
+                    style={{
+                      opacity: 0.7
+                    }}
+                  >
+                    No matching stats.
+                  </div>
+
+                )
+
+                : (
+
+                  filteredStats.map(
+
+                    ([key, value]) => (
+
+                      <div
+                        key={key}
+                        style={{
+                          marginBottom:
+                            "6px"
+                        }}
+                      >
+
+                        <b>
+                          {
+                            formatKey(
+                              key
+                            )
+                          }
+                          :
+                        </b>
+
+                        {" "}
+
+                        {
+
+                          typeof value ===
+                          "number"
+
+                            ? value.toLocaleString()
+
+                            : String(value)
+
+                        }
+
+                      </div>
+
+                    )
+
+                  )
+
+                )
+
+            }
+
+          </div>
+
+        </div>
+
+      )}
+
+    </div>
+  );
+}
+         
 function terminalPrint(text){
 
   const div = document.createElement("div");
@@ -2662,7 +5570,7 @@ function createTerminalRuntime({ openSite, setOutput }) {
       desc: "Show BrowserOS system info",
       run: () => {
         return `
-    BrowserOS v1.1.3
+    BrowserOS v1.2.4
     
     Theme: ${localStorage.getItem("theme") || "dark"}
     Installed Apps: ${Object.keys(apps).length}
@@ -2783,11 +5691,31 @@ const apps = {
       icon:"🏆",
       component:Leaderboard
     },
-    settings: {
-      title: "Settings",
-      icon: "⚙️",
-      component: Settings
-    }
+    play2048: {
+      title: "2048",
+      icon: "🟨",
+      component: Game2048
+    },
+    flappybird: {
+      title: "Flappy Bird",
+      icon: "🐤",
+      component: FlappyBird
+    },
+    snake: {
+      title: "Snake",
+      icon: "🐍",
+      component: SnakeGame
+    },
+    winterpixelstats: {
+      title: "Winterpixel Stats",
+      icon: "📈",
+      component: StatsApp
+    },
+    geometrydash: {
+      title: "Geometry Dash",
+      icon: "💨",
+      component: GeometryDash
+    },
 };
 
 function InternalPage({name,openApp,openSite}){
@@ -3004,17 +5932,32 @@ function App() {
     setTimeout(() => inputRef.current?.focus(), 50);
   };
 
-  const closeTab = (i, e) => {
-    e.stopPropagation();
-
-    if (tabs.length === 1) return alert("At least one tab required");
-
-    setTabs(prev => {
-      const next = prev.filter((_, idx) => idx !== i);
-      setCur(c => Math.max(0, i <= c ? c - 1 : c));
-      return next;
-    });
-  };
+    const closeTab = (i, e) => {
+      e.stopPropagation();
+    
+      setTabs(prev => {
+        let next = prev.filter((_, idx) => idx !== i);
+    
+        // 🧠 if we just removed the last tab
+        if (next.length === 0) {
+          next = [{
+            title: "Home",
+            icon: "🌐",
+            type: "internal",
+            data: "homepage"
+          }];
+        }
+    
+        return next;
+      });
+    
+      setCur(c => {
+        if (tabs.length === 1) return 0;
+        if (i === c) return Math.max(0, c - 1);
+        if (i < c) return c - 1;
+        return c;
+      });
+    };
 
   /* ─────────────────────────────
      ⭐ BOOKMARKS
